@@ -25,7 +25,13 @@ public sealed class PrototypeAppServiceQuotaServiceTests
         Assert.Contains(report.Items, item => item.Key == "MemoryWorkingSet");
         Assert.Contains(report.Items, item => item.Key == "BytesSent");
         Assert.Contains(report.Items, item => item.Key == "FailedRequestsStartingSite");
-        Assert.All(report.Items, item => Assert.False(string.IsNullOrWhiteSpace(item.ResetDisplay)));
+        // Failed app starts has no reset countdown in Azure; other Free quotas do.
+        Assert.All(
+            report.Items.Where(item => item.Key != "FailedRequestsStartingSite"),
+            item => Assert.False(string.IsNullOrWhiteSpace(item.ResetDisplay)));
+        Assert.Contains(
+            report.Items,
+            item => item.Key == "FailedRequestsStartingSite" && string.IsNullOrWhiteSpace(item.ResetDisplay));
     }
 
     [Fact]
