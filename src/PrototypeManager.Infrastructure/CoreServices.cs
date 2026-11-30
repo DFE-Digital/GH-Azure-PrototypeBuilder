@@ -298,8 +298,8 @@ internal sealed class DeploymentWorkflowGenerator : IDeploymentWorkflowGenerator
         builder.AppendLine("      - name: Set up Node.js");
         builder.AppendLine("        uses: actions/setup-node@v4");
         builder.AppendLine("        with:");
+        // Do not set cache: npm — scaffolded kit repos often have no package-lock.json yet.
         builder.AppendLine("          node-version: 24");
-        builder.AppendLine("          cache: npm");
         builder.AppendLine();
         builder.AppendLine("      - name: Install dependencies");
         builder.AppendLine("        run: npm install");

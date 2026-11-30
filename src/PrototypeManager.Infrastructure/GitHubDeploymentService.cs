@@ -110,6 +110,8 @@ internal sealed class GitHubDeploymentService(
 
         if (GitHub.TriggerInitialDeployment)
         {
+            // Committing the workflow to the default branch already triggers on: push.
+            // Also dispatch explicitly (with retries) in case the push run was skipped.
             workflowRunUrl = await TriggerWorkflowAsync(
                 owner,
                 repository,
@@ -303,26 +305,47 @@ internal sealed class GitHubDeploymentService(
         CancellationToken cancellationToken)
     {
         var baseUrl = GitHub.ApiBaseUrl.TrimEnd('/');
-        var payload = JsonSerializer.Serialize(new { @ref = workflowBranch });
-        using var requestContent = new StringContent(payload, Encoding.UTF8, "application/json");
+        var dispatchUrl =
+            $"{baseUrl}/repos/{owner}/{repository}/actions/workflows/{Uri.EscapeDataString(GitHub.WorkflowFileName)}/dispatches";
 
-        using var response = await gitHubApiClient.SendAsync(
-            HttpMethod.Post,
-            $"{baseUrl}/repos/{owner}/{repository}/actions/workflows/{Uri.EscapeDataString(GitHub.WorkflowFileName)}/dispatches",
-            requestContent,
-            cancellationToken);
-
-        if (!response.IsSuccessStatusCode)
+        // GitHub often returns 404 for a few seconds after the workflow file is first committed.
+        const int maxAttempts = 8;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var payload = JsonSerializer.Serialize(new { @ref = workflowBranch });
+            using var requestContent = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var response = await gitHubApiClient.SendAsync(
+                HttpMethod.Post,
+                dispatchUrl,
+                requestContent,
+                cancellationToken);
+
+            if (response.IsSuccessStatusCode)
+            {
+                return $"https://github.com/{owner}/{repository}/actions";
+            }
+
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var retryable = response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict;
+
             logger.LogWarning(
-                "GitHub workflow dispatch failed for {Owner}/{Repository}: {StatusCode} {Body}",
+                "GitHub workflow dispatch attempt {Attempt}/{MaxAttempts} failed for {Owner}/{Repository}: {StatusCode} {Body}",
+                attempt,
+                maxAttempts,
                 owner,
                 repository,
                 (int)response.StatusCode,
                 body);
 
-            return null;
+            if (!retryable || attempt == maxAttempts)
+            {
+                // Push may still have triggered the workflow; continue to site verification.
+                return $"https://github.com/{owner}/{repository}/actions";
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(2 * attempt), cancellationToken);
         }
 
         return $"https://github.com/{owner}/{repository}/actions";

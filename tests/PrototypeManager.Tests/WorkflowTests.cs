@@ -228,6 +228,8 @@ public sealed class WorkflowTests
 
         Assert.Contains("publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}", workflow);
         Assert.DoesNotContain("azure/login@v2", workflow);
+        Assert.DoesNotContain("cache: npm", workflow);
+        Assert.Contains("node-version: 24", workflow);
     }
 
     [Fact]

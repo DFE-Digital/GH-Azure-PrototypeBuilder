@@ -394,7 +394,7 @@ public sealed class GitHubOptions
     public string WorkflowFileName { get; set; } = "deploy-prototype.yml";
     public bool TriggerInitialDeployment { get; set; } = true;
     public bool VerifyDeployedContent { get; set; } = true;
-    public int DeploymentVerificationTimeoutMinutes { get; set; } = 5;
+    public int DeploymentVerificationTimeoutMinutes { get; set; } = 10;
     public int DeploymentVerificationPollIntervalSeconds { get; set; } = 5;
     public string PublishProfileSecretName { get; set; } = "AZURE_WEBAPP_PUBLISH_PROFILE";
     public string PrototypeKitVersion { get; set; } = "13";

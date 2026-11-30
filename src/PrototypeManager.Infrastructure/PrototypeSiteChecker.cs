@@ -10,6 +10,7 @@ internal static class PrototypePasswordPageDetector
         "Enter the password you\u2019ve been given",
         "prototype is password protected",
         "This prototype is password protected",
+        "This is a prototype used for research",
         "manage-prototype/password",
         "name=\"password\"",
         "id=\"password\"",

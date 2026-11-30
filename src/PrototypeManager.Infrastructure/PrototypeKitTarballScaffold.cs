@@ -148,7 +148,8 @@ internal static class PrototypeKitTarballScaffold
             {
                 ["govuk-prototype-kit"] = resolvedVersion,
                 ["govuk-frontend"] = govukFrontendVersion ?? "5.11.0",
-                ["@govuk-prototype-kit/common-templates"] = "*"
+                // Pin to 2.x: common-templates 3+ requires govuk-frontend >= 6 and breaks npm install with kit 13 / frontend 5.
+                ["@govuk-prototype-kit/common-templates"] = "2.0.1"
             }
         };
 

@@ -44,6 +44,7 @@ internal sealed class PrototypeSiteVerifier(
         var timeout = TimeSpan.FromMinutes(_githubOptions.DeploymentVerificationTimeoutMinutes);
         var pollInterval = TimeSpan.FromSeconds(_githubOptions.DeploymentVerificationPollIntervalSeconds);
         var deadline = DateTimeOffset.UtcNow + timeout;
+        var lastResult = PrototypeSiteCheckResult.Unavailable;
 
         await ProvisioningActivityRecorder.RecordStepAsync(
             auditService,
@@ -56,9 +57,9 @@ internal sealed class PrototypeSiteVerifier(
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var checkResult = await CheckSiteAsync(prototypeUrl, cancellationToken);
+            lastResult = await CheckSiteAsync(prototypeUrl, cancellationToken);
 
-            if (checkResult == PrototypeSiteCheckResult.Live)
+            if (lastResult == PrototypeSiteCheckResult.Live)
             {
                 await ProvisioningActivityRecorder.RecordStepAsync(
                     auditService,
@@ -80,14 +81,24 @@ internal sealed class PrototypeSiteVerifier(
             logger.LogInformation(
                 "Prototype URL {PrototypeUrl} is not ready yet ({CheckResult}). Retrying in {PollIntervalSeconds} seconds.",
                 prototypeUrl,
-                checkResult,
+                lastResult,
                 pollInterval.TotalSeconds);
 
             await Task.Delay(pollInterval, cancellationToken);
         }
 
+        var hint = lastResult switch
+        {
+            PrototypeSiteCheckResult.DefaultPage =>
+                " Azure is still showing the default App Service page, so the GitHub Actions deploy likely failed or never ran. Check the repository Actions tab for deploy-prototype.yml.",
+            PrototypeSiteCheckResult.MissingPasswordPage =>
+                " The site responded but the GOV.UK Prototype Kit password page was not detected. Confirm PASSWORD is set on the web app and the kit is running.",
+            _ =>
+                " The site did not respond successfully. Check the App Service and the repository Actions tab."
+        };
+
         throw new InvalidOperationException(
-            $"Prototype URL did not show the password protection page within {timeout.TotalMinutes:0} minutes: {prototypeUrl}");
+            $"Prototype URL did not show the password protection page within {timeout.TotalMinutes:0} minutes: {prototypeUrl}.{hint}");
     }
 
     internal async Task<PrototypeSiteCheckResult> CheckSiteAsync(string prototypeUrl, CancellationToken cancellationToken)
