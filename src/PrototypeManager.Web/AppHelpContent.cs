@@ -37,6 +37,7 @@ public static class AppHelpContent
             return Snippet(
                 "Overview",
                 "This is the start of the user guide: what Prototype Manager does and how to get a prototype live.",
+                "Swimlane process, data-flow, and responsibility diagrams show how Prototype Manager, GitHub, and Azure work together.",
                 "Use the left navigation for other guide pages and technical documentation.");
         }
 

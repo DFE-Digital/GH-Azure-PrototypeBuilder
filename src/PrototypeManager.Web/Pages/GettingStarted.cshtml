@@ -35,6 +35,22 @@
         <li>lets teams manage contacts, config vars, and hosting without the Azure portal</li>
     </ul>
 
+    <h2 class="govuk-heading-m govuk-!-margin-top-6">Architecture, process, and data flow</h2>
+    <p class="govuk-body">
+        You work in Prototype Manager. It talks to GitHub and Azure on your behalf — you do not need the Azure portal.
+        The swimlane diagram shows who does what over time when you
+        <a class="govuk-link" href="@Url.Page("/Prototypes/Create")">create a prototype</a>.
+        The data flow diagram shows what information moves between systems.
+    </p>
+
+    @await Html.PartialAsync("_GettingStartedDiagrams")
+
+    <p class="govuk-body">
+        Watch each step on the setup page. Failed steps can be retried, or you can cancel setup and clean up Azure for that attempt.
+        More detail is in
+        <a class="govuk-link" href="@Url.Page("/Guidance/SetupAndDeploy")">Setup and deploy</a>.
+    </p>
+
     <h2 class="govuk-heading-m govuk-!-margin-top-6">Get a prototype live</h2>
     <ol class="govuk-list getting-started-steps">
         <li>

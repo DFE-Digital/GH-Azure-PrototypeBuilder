@@ -738,6 +738,189 @@ body.app-help-open {
   line-height: 1;
 }
 
+.gs-diagram {
+  display: block;
+  width: 100%;
+  max-width: none;
+  margin: 0 0 1.5rem;
+}
+
+.gs-diagram__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin: 0 0 0.75rem;
+}
+
+.gs-diagram__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: #0b0c0c;
+}
+
+.gs-diagram__swatch {
+  display: inline-block;
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 1px solid #0b0c0c;
+  background: #ffffff;
+}
+
+.gs-diagram__swatch--you {
+  background: #ffffff;
+}
+
+.gs-diagram__swatch--pm {
+  background: #eef4fa;
+  border-color: #1d70b8;
+}
+
+.gs-diagram__swatch--gh {
+  background: #f8f8f8;
+}
+
+.gs-diagram__swatch--az {
+  background: #f3f2f1;
+}
+
+.gs-diagram__swatch--live {
+  background: #e8f5ee;
+  border-color: #00703c;
+}
+
+.gs-diagram__line {
+  display: inline-block;
+  width: 1.5rem;
+  height: 0;
+  border-top: 3px solid #0b0c0c;
+}
+
+.gs-diagram__line--control {
+  border-top-color: #1d70b8;
+}
+
+.gs-diagram__line--payload {
+  border-top-style: dashed;
+  border-top-color: #0b0c0c;
+}
+
+.gs-diagram__line--secret {
+  border-top-style: dotted;
+  border-top-color: #bf5b00;
+}
+
+.gs-diagram__line--result {
+  border-top-color: #00703c;
+}
+
+.gs-diagram__frame {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0.75rem;
+  overflow-x: auto;
+  border: 1px solid #b1b4b6;
+  background: #f3f2f1;
+  -webkit-overflow-scrolling: touch;
+}
+
+.gs-diagram__svg,
+.gs-diagram__svg--wide {
+  display: block;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  background: #ffffff;
+}
+
+@media (max-width: 40em) {
+  .gs-diagram__svg--wide {
+    min-width: 40rem;
+  }
+}
+
+.gs-diagram__node-title,
+.gs-diagram__step-title,
+.gs-diagram__lane-label {
+  font-family: "GDS Transport", arial, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  fill: #0b0c0c;
+}
+
+.gs-diagram__lane-label {
+  font-size: 13px;
+}
+
+.gs-diagram__node-sub,
+.gs-diagram__step-sub,
+.gs-diagram__note,
+.gs-diagram__axis,
+.gs-diagram__bullet,
+.gs-diagram__flow-label,
+.gs-diagram__tiny {
+  font-family: "GDS Transport", arial, sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  fill: #505a5f;
+}
+
+.gs-diagram__axis {
+  font-size: 12px;
+  font-weight: 700;
+  fill: #505a5f;
+}
+
+.gs-diagram__step-num {
+  font-family: "GDS Transport", arial, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  fill: #ffffff;
+}
+
+.gs-diagram__note {
+  font-size: 11px;
+  font-style: italic;
+}
+
+.gs-diagram__header-on-dark {
+  font-family: "GDS Transport", arial, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  fill: #ffffff;
+}
+
+.gs-diagram__bullet {
+  font-size: 13px;
+  fill: #0b0c0c;
+}
+
+.gs-diagram__flow-label {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.gs-diagram__flow-label--control {
+  fill: #1d70b8;
+}
+
+.gs-diagram__flow-label--secret {
+  fill: #bf5b00;
+}
+
+.gs-diagram__flow-label--result {
+  fill: #00703c;
+}
+
+.gs-diagram__tiny {
+  font-size: 11px;
+}
+
 .prototype-details-layout {
   margin-top: 1.5rem;
 }
