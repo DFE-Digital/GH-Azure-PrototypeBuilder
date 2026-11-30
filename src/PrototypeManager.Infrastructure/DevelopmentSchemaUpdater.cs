@@ -352,6 +352,20 @@ internal static class DevelopmentSchemaUpdater
             """);
     }
 
+    public static async Task ApplySqlServerProvisioningJobUpdatesAsync(this PrototypeManagerDbContext dbContext)
+    {
+        if (!dbContext.Database.IsSqlServer())
+        {
+            return;
+        }
+
+        await dbContext.Database.ExecuteSqlRawAsync(
+            """
+            IF COL_LENGTH('ProvisioningJobs', 'ForceAzureCleanup') IS NULL
+                ALTER TABLE ProvisioningJobs ADD ForceAzureCleanup bit NOT NULL CONSTRAINT DF_ProvisioningJobs_ForceAzureCleanup DEFAULT 0;
+            """);
+    }
+
     private static async Task<bool> ColumnExistsAsync(System.Data.Common.DbConnection connection, string tableName, string columnName)
     {
         await using var command = connection.CreateCommand();
