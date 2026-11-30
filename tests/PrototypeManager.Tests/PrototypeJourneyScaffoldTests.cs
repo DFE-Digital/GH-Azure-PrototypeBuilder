@@ -37,7 +37,8 @@ public sealed class PrototypeJourneyScaffoldTests
         Assert.Contains("/start", Encoding.UTF8.GetString(files["app/views/index.html"]));
 
         AssertDfeAssetsPresent(files);
-        Assert.Contains("govukHeader()", Encoding.UTF8.GetString(files["app/views/start.html"]));
+        AssertServiceNavigationPresent(files, expectDfeLayout: true);
+        Assert.DoesNotContain("{% block header %}", Encoding.UTF8.GetString(files["app/views/start.html"]));
         AssertAppInsightsInstrumentationPresent(files, expectDfeLayout: true);
     }
 
@@ -53,8 +54,9 @@ public sealed class PrototypeJourneyScaffoldTests
             [PrototypeScaffoldPages.Start, PrototypeScaffoldPages.Question]);
 
         AssertDfeAssetsPresent(files);
+        AssertServiceNavigationPresent(files, expectDfeLayout: true);
         Assert.Contains("layouts/dfe.html", Encoding.UTF8.GetString(files["app/views/start.html"]));
-        Assert.DoesNotContain("govukHeader()", Encoding.UTF8.GetString(files["app/views/start.html"]));
+        Assert.DoesNotContain("{% block header %}", Encoding.UTF8.GetString(files["app/views/start.html"]));
         Assert.Contains(
             "department-for-education_white.png",
             Encoding.UTF8.GetString(files["app/views/layouts/dfe.html"]));
@@ -81,7 +83,8 @@ public sealed class PrototypeJourneyScaffoldTests
             "department-for-education_black.png",
             Encoding.UTF8.GetString(files["app/assets/sass/application.scss"]));
         Assert.Contains("layouts/main.html", Encoding.UTF8.GetString(files["app/views/start.html"]));
-        Assert.Contains("govukHeader()", Encoding.UTF8.GetString(files["app/views/start.html"]));
+        Assert.DoesNotContain("{% block header %}", Encoding.UTF8.GetString(files["app/views/start.html"]));
+        AssertServiceNavigationPresent(files, expectDfeLayout: false);
         AssertAppInsightsInstrumentationPresent(files, expectDfeLayout: false);
     }
 
@@ -128,6 +131,27 @@ public sealed class PrototypeJourneyScaffoldTests
             ["app/views/layouts/main.html"] = Encoding.UTF8.GetBytes("{% extends \"govuk-prototype-kit/layouts/govuk-branded.njk\" %}"),
             ["app/assets/sass/application.scss"] = Encoding.UTF8.GetBytes("// starter styles\n")
         };
+
+    private static void AssertServiceNavigationPresent(
+        IDictionary<string, byte[]> files,
+        bool expectDfeLayout)
+    {
+        var config = Encoding.UTF8.GetString(files["app/config.json"]);
+        Assert.Contains("\"useServiceNavigation\": true", config);
+        Assert.Contains("Teacher training", config);
+
+        var mainLayout = Encoding.UTF8.GetString(files["app/views/layouts/main.html"]);
+        Assert.Contains("govukServiceNavigation", mainLayout);
+        Assert.Contains("serviceName: serviceName", mainLayout);
+        Assert.Contains("design-system.service.gov.uk/components/service-navigation", mainLayout);
+
+        if (expectDfeLayout)
+        {
+            var dfeLayout = Encoding.UTF8.GetString(files["app/views/layouts/dfe.html"]);
+            Assert.Contains("govukServiceNavigation", dfeLayout);
+            Assert.Contains("serviceName: serviceName", dfeLayout);
+        }
+    }
 
     private static void AssertDfeAssetsPresent(IDictionary<string, byte[]> files)
     {

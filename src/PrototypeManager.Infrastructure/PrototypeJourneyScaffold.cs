@@ -21,6 +21,7 @@ internal static class PrototypeJourneyScaffold
             .ToArray();
 
         UpdateConfig(files, serviceName);
+        EnsureMainLayout(files);
         EnsureDfeLayout(files, normalisedBranding);
 
         var startHref = ResolveStartHref(selectedPages);
@@ -82,7 +83,7 @@ internal static class PrototypeJourneyScaffold
             config["serviceName"] = serviceName;
         }
 
-        config["useServiceNavigation"] ??= true;
+        config["useServiceNavigation"] = true;
         if (config["plugins"] is not JsonObject)
         {
             config["plugins"] = new JsonObject
@@ -93,6 +94,13 @@ internal static class PrototypeJourneyScaffold
 
         files[path] = Encoding.UTF8.GetBytes(
             config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
+    }
+
+    private static void EnsureMainLayout(IDictionary<string, byte[]> files)
+    {
+        // Keep the kit base layout, but always render Service navigation with the service name.
+        // https://design-system.service.gov.uk/components/service-navigation/
+        files["app/views/layouts/main.html"] = Encoding.UTF8.GetBytes(MainLayout);
     }
 
     private static void EnsureDfeLayout(IDictionary<string, byte[]> files, string branding)
@@ -317,56 +325,44 @@ internal static class PrototypeJourneyScaffold
             _ => throw new InvalidOperationException($"Unsupported scaffold page '{page}'.")
         };
 
-    private static string StartPage(string layout, string startHref)
-    {
-        // Only override the header on GOV.UK / Combined start pages. DfE layout must keep its logo header.
-        var headerBlock = string.Equals(layout, "layouts/main.html", StringComparison.Ordinal)
-            ? """
+    private static string StartPage(string layout, string startHref) =>
+        $$$"""
+        {% extends "{{{layout}}}" %}
 
-              {% block header %}
-                {{ govukHeader() }}
-              {% endblock %}
-              """
-            : string.Empty;
+        {% block pageTitle %}
+          Start – {{ serviceName }}
+        {% endblock %}
 
-        return $$$"""
-            {% extends "{{{layout}}}" %}
+        {% block beforeContent %}
+          {{ govukBreadcrumbs({
+            items: [
+              { text: "Home", href: "/" },
+              { text: "Service" }
+            ]
+          }) }}
+        {% endblock %}
 
-            {% block pageTitle %}
-              Start – {{ serviceName }}
-            {% endblock %}
-            {{{headerBlock}}}
-            {% block beforeContent %}
-              {{ govukBreadcrumbs({
-                items: [
-                  { text: "Home", href: "/" },
-                  { text: "Service" }
-                ]
+        {% block content %}
+          <div class="govuk-grid-row">
+            <div class="govuk-grid-column-two-thirds">
+              <h1 class="govuk-heading-xl">{{ serviceName }}</h1>
+              <p class="govuk-body">Use this service to:</p>
+              <ul class="govuk-list govuk-list--bullet">
+                <li>complete an example application</li>
+                <li>check your answers</li>
+                <li>get a confirmation</li>
+              </ul>
+              <p class="govuk-body">It takes around 5 minutes.</p>
+              {{ govukButton({
+                text: "Start now",
+                href: "{{{startHref}}}",
+                isStartButton: true
               }) }}
-            {% endblock %}
+            </div>
+          </div>
+        {% endblock %}
 
-            {% block content %}
-              <div class="govuk-grid-row">
-                <div class="govuk-grid-column-two-thirds">
-                  <h1 class="govuk-heading-xl">{{ serviceName }}</h1>
-                  <p class="govuk-body">Use this service to:</p>
-                  <ul class="govuk-list govuk-list--bullet">
-                    <li>complete an example application</li>
-                    <li>check your answers</li>
-                    <li>get a confirmation</li>
-                  </ul>
-                  <p class="govuk-body">It takes around 5 minutes.</p>
-                  {{ govukButton({
-                    text: "Start now",
-                    href: "{{{startHref}}}",
-                    isStartButton: true
-                  }) }}
-                </div>
-              </div>
-            {% endblock %}
-
-            """;
-    }
+        """;
 
     private static string TaskListPage(string layout) =>
         $$$"""
@@ -496,13 +492,42 @@ internal static class PrototypeJourneyScaffold
 
         """;
 
+    private const string MainLayout =
+        """
+        {#
+          GOV.UK layout with Service navigation showing the service name.
+          https://design-system.service.gov.uk/components/service-navigation/
+        #}
+        {% extends "govuk-prototype-kit/layouts/govuk-branded.njk" %}
+
+        {% from "govuk/components/service-navigation/macro.njk" import govukServiceNavigation %}
+
+        {% block header %}
+          {{ govukHeader({
+            homepageUrl: "/",
+            containerClasses: "govuk-width-container"
+          }) }}
+          {{ govukServiceNavigation({
+            serviceName: serviceName,
+            serviceUrl: "/"
+          }) }}
+        {% endblock %}
+
+        {# Avoid a second Service navigation when GOV.UK Frontend >= 6 renders this block. #}
+        {% block govukServiceNavigation %}{% endblock %}
+
+        """;
+
     private const string DfeLayout =
         """
         {#
-          DfE Header (Rebrand) layout.
+          DfE Header (Rebrand) layout with Service navigation for the service name.
           Guidance: https://design.education.gov.uk/design-system/govuk-rebrand/dfe-header-rebrand
+          Service navigation: https://design-system.service.gov.uk/components/service-navigation/
         #}
         {% extends "govuk-prototype-kit/layouts/govuk-branded.njk" %}
+
+        {% from "govuk/components/service-navigation/macro.njk" import govukServiceNavigation %}
 
         {% block header %}
         <header class="govuk-header" data-module="govuk-header">
@@ -514,7 +539,14 @@ internal static class PrototypeJourneyScaffold
             </div>
           </div>
         </header>
+        {{ govukServiceNavigation({
+          serviceName: serviceName,
+          serviceUrl: "/"
+        }) }}
         {% endblock %}
+
+        {# Avoid a second Service navigation when GOV.UK Frontend >= 6 renders this block. #}
+        {% block govukServiceNavigation %}{% endblock %}
 
         """;
 
@@ -547,6 +579,7 @@ internal static class PrototypeJourneyScaffold
         - **GOV.UK** pages use `app/views/layouts/main.html`
         - **DfE** pages use `app/views/layouts/dfe.html` (DfE Header rebrand pattern with landscape logos)
         - **Combined** keeps the start page on GOV.UK branding and uses the DfE layout for pages inside the service
+        - Both layouts include [Service navigation](https://design-system.service.gov.uk/components/service-navigation/) with the `serviceName` from `app/config.json`
 
         Assets included for DfE/Combined:
 

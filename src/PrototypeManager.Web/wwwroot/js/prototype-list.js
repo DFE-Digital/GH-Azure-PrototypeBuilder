@@ -222,7 +222,9 @@
     const renderOpenControl = (prototype) => {
         if (prototype.hasOpenUrl && prototype.openUrl) {
             return `<a class="govuk-button dfe-c-fe-app-row__action"
-                       href="${escapeHtml(prototype.openUrl)}">
+                       href="${escapeHtml(prototype.openUrl)}"
+                       target="_blank"
+                       rel="noopener noreferrer">
                         Open<span class="govuk-visually-hidden"> ${escapeHtml(prototype.name)}</span>
                     </a>`;
         }
