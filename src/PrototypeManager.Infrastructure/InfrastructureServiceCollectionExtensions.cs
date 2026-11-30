@@ -253,6 +253,7 @@ public static class InfrastructureServiceCollectionExtensions
             await context.Database.EnsureCreatedAsync();
             await context.ApplySqlServerAppUserProfileUpdatesAsync();
             await context.ApplySqlServerPrototypeOptionsUpdatesAsync();
+            await context.ApplySqlServerProvisioningJobUpdatesAsync();
         }
 
         // Catalog defaults (business areas, GitHub orgs) are required in every environment.
