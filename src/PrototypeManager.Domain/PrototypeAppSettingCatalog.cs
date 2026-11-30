@@ -11,12 +11,16 @@ public static partial class PrototypeAppSettingCatalog
 
     public const string PasswordKey = "PASSWORD";
 
+    public const string ApplicationInsightsConnectionStringKey = "APPLICATIONINSIGHTS_CONNECTION_STRING";
+    public const string ApplicationInsightsAgentExtensionKey = "ApplicationInsightsAgent_EXTENSION_VERSION";
+
     public static readonly IReadOnlySet<string> SystemManagedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "NODE_ENV",
         "SCM_DO_BUILD_DURING_DEPLOYMENT",
         "WEBSITE_WEBDEPLOY_USE_SCM",
-        "AZURE_WEBAPP_PUBLISH_PROFILE"
+        "AZURE_WEBAPP_PUBLISH_PROFILE",
+        ApplicationInsightsConnectionStringKey
     };
 
     public static bool IsSystemManaged(string key) =>
@@ -26,7 +30,12 @@ public static partial class PrototypeAppSettingCatalog
         string.Equals(key, PasswordKey, StringComparison.OrdinalIgnoreCase);
 
     public static bool IsProtectedAzureKey(string key) =>
-        IsSystemManaged(key) || IsPasswordKey(key);
+        IsSystemManaged(key) ||
+        IsPasswordKey(key) ||
+        key.StartsWith("APPLICATIONINSIGHTS", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("APPINSIGHTS_", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("ApplicationInsightsAgent", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("XDT_MicrosoftApplicationInsights", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsValidKeyFormat(string key) =>
         !string.IsNullOrWhiteSpace(key) && KeyFormat().IsMatch(NormaliseKey(key));

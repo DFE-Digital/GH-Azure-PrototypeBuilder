@@ -61,12 +61,47 @@ public sealed class WorkflowTests
             .ToList();
 
         Assert.True(storedPrototype.RequiresRepositoryScaffold);
+        Assert.Equal(PrototypeBranding.GovUk, storedPrototype.Branding);
+        Assert.Equal(string.Empty, storedPrototype.ScaffoldPages);
         Assert.Matches(
             @"^https://github\.com/department-for-education/prototype-[a-z0-9]{4}-new-kit-proto$",
             storedPrototype.GitHubRepositoryUrl);
         Assert.Single(jobs);
         Assert.Equal(ProvisioningJobType.ScaffoldGitHubRepository, jobs[0].Type);
         Assert.False(string.IsNullOrWhiteSpace(jobs[0].SecretReference));
+    }
+
+    [Fact]
+    public async Task CreateScaffoldedAsync_PersistsBrandingAndSelectedPages()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+
+        var prototype = await fixture.PrototypeService.CreateScaffoldedAsync(
+            new CreateScaffoldedPrototypeRequest
+            {
+                AppName = "branded-kit-proto",
+                BusinessAreaId = TestBusinessAreaId,
+                GitHubOrganisation = "department-for-education",
+                PrototypePassword = "abc",
+                DeclarationAgreed = true,
+                Branding = PrototypeBranding.Combined,
+                ScaffoldPages =
+                [
+                    PrototypeScaffoldPages.Start,
+                    PrototypeScaffoldPages.TaskList,
+                    PrototypeScaffoldPages.Question,
+                    PrototypeScaffoldPages.CheckAnswers,
+                    PrototypeScaffoldPages.Completion
+                ]
+            },
+            "creator@education.gov.uk");
+
+        var storedPrototype = await fixture.DbContext.Prototypes.SingleAsync(x => x.Id == prototype.Id);
+
+        Assert.Equal(PrototypeBranding.Combined, storedPrototype.Branding);
+        Assert.Equal(
+            "start,task-list,question,check-answers,completion",
+            storedPrototype.ScaffoldPages);
     }
 
     [Fact]
@@ -182,6 +217,73 @@ public sealed class WorkflowTests
     }
 
     [Fact]
+    public async Task AbandonSetupAsync_CancelsActiveJobs_AndQueuesForcedDelete()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+
+        var prototype = new Prototype
+        {
+            Name = "Stuck setup prototype",
+            Slug = "stuck-setup-prototype",
+            BusinessAreaId = TestBusinessAreaId,
+            ServiceName = "Stuck setup prototype",
+            Team = "DesignOps",
+            Directorate = "Digital",
+            OwnerEmail = "owner@education.gov.uk",
+            DeputyOwnerEmail = "deputy@education.gov.uk",
+            GitHubRepositoryUrl = "https://github.com/department-for-education/stuck-setup-prototype",
+            RequiresRepositoryScaffold = true,
+            AzureSubscriptionId = "76c4c747-87a5-47c6-97f3-7248276192f1",
+            CreatedBy = "owner@education.gov.uk",
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(30),
+            Reason = "Abandon test",
+            Region = "westeurope",
+            Sku = "F1",
+            Status = PrototypeStatus.Provisioning
+        };
+
+        fixture.DbContext.Prototypes.Add(prototype);
+        fixture.DbContext.ProvisioningJobs.Add(new ProvisioningJob
+        {
+            PrototypeId = prototype.Id,
+            Type = ProvisioningJobType.Create,
+            Status = ProvisioningJobStatus.Running,
+            StartedAt = DateTimeOffset.UtcNow.AddMinutes(-10),
+            CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-11),
+            AttemptCount = 1
+        });
+        fixture.DbContext.ProvisioningJobs.Add(new ProvisioningJob
+        {
+            PrototypeId = prototype.Id,
+            Type = ProvisioningJobType.ConfigureGitHubDeployment,
+            Status = ProvisioningJobStatus.Queued,
+            CreatedAt = DateTimeOffset.UtcNow,
+            AttemptCount = 0
+        });
+        await fixture.DbContext.SaveChangesAsync();
+
+        await fixture.PrototypeService.AbandonSetupAsync(prototype.Id, "owner@education.gov.uk");
+
+        var jobs = await fixture.DbContext.ProvisioningJobs
+            .Where(job => job.PrototypeId == prototype.Id)
+            .ToListAsync();
+        var tracked = await fixture.DbContext.Prototypes.SingleAsync(item => item.Id == prototype.Id);
+
+        Assert.Equal(PrototypeStatus.Deleting, tracked.Status);
+        Assert.False(string.IsNullOrWhiteSpace(tracked.AzureResourceGroupName));
+        Assert.Contains(jobs, job =>
+            job.Type == ProvisioningJobType.Create &&
+            job.Status == ProvisioningJobStatus.Cancelled);
+        Assert.Contains(jobs, job =>
+            job.Type == ProvisioningJobType.ConfigureGitHubDeployment &&
+            job.Status == ProvisioningJobStatus.Cancelled);
+        Assert.Contains(jobs, job =>
+            job.Type == ProvisioningJobType.Delete &&
+            job.Status == ProvisioningJobStatus.Queued &&
+            job.ForceAzureCleanup);
+    }
+
+    [Fact]
     public async Task ConfigureGitHubDeploymentAsync_QueuesJob()
     {
         await using var fixture = await TestFixture.CreateAsync();
@@ -230,6 +332,9 @@ public sealed class WorkflowTests
         Assert.DoesNotContain("azure/login@v2", workflow);
         Assert.DoesNotContain("cache: npm", workflow);
         Assert.Contains("node-version: 24", workflow);
+        Assert.Contains("concurrency:", workflow);
+        Assert.Contains("group: deploy-prototype-${{ github.ref }}", workflow);
+        Assert.Contains("cancel-in-progress: true", workflow);
     }
 
     [Fact]
@@ -538,7 +643,10 @@ public sealed class WorkflowTests
         public Task<ProvisioningResult> CreatePrototypeAsync(Prototype prototype, string prototypePassword, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("Provisioning failed.");
 
-        public Task DeletePrototypeAsync(Prototype prototype, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task DeletePrototypeAsync(
+            Prototype prototype,
+            CancellationToken cancellationToken = default,
+            bool forceAzureCleanup = false) => Task.CompletedTask;
 
         public Task<ProvisioningResult> UpdatePasswordAsync(Prototype prototype, string prototypePassword, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ProvisioningResult());

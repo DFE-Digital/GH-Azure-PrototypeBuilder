@@ -4,7 +4,7 @@
     var browseItems = AppNavigation.PrimaryItems.Where(item =>
         item.Page is "/Prototypes/List");
     var addItems = AppNavigation.PrimaryItems.Where(item =>
-        item.Page is "/Prototypes/Create" or "/Prototypes/New");
+        item.Page is "/Prototypes/Create" or "/Prototypes/CreateForm" or "/Prototypes/New");
     var helpItems = AppNavigation.PrimaryItems.Where(item =>
         item.Page is "/Features" or "/GettingStarted");
 }

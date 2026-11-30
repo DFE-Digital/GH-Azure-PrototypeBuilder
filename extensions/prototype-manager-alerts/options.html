@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Prototype Manager alerts options</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Segoe UI", system-ui, sans-serif;
+    }
+    body {
+      margin: 0;
+      padding: 2rem;
+      background: #f3f2f1;
+      color: #0b0c0c;
+    }
+    main {
+      max-width: 40rem;
+      margin: 0 auto;
+      background: #fff;
+      border: 1px solid #b1b4b6;
+      padding: 1.5rem;
+    }
+    h1 { font-size: 1.5rem; margin-top: 0; }
+    label { display: block; font-weight: 700; margin: 1rem 0 0.35rem; }
+    input[type="url"],
+    input[type="password"],
+    input[type="text"] {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 0.5rem;
+      font: inherit;
+    }
+    .row { margin-top: 1rem; }
+    button {
+      background: #00703c;
+      border: 2px solid transparent;
+      color: #fff;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 700;
+      padding: 0.55rem 1rem;
+    }
+    .status { margin-top: 1rem; color: #505a5f; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Prototype Manager alerts</h1>
+    <p>Receive desktop notifications when deployments and provisioning jobs complete or fail.</p>
+
+    <label for="baseUrl">Prototype Manager URL</label>
+    <input id="baseUrl" type="url" placeholder="http://localhost:5628" />
+
+    <label for="token">Alerts token</label>
+    <input id="token" type="password" autocomplete="off" placeholder="Paste token from Account → Browser notifications" />
+
+    <div class="row">
+      <label>
+        <input id="enabled" type="checkbox" checked />
+        Enable notifications
+      </label>
+    </div>
+
+    <div class="row">
+      <button id="save" type="button">Save</button>
+      <button id="test" type="button">Check now</button>
+    </div>
+    <p class="status" id="status"></p>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

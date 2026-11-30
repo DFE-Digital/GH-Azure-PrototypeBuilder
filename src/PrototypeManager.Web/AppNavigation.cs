@@ -29,6 +29,8 @@ public static class AppNavigation
         new("Remove access", "/Admin/RemoveAccess", "/Admin/RemoveAccess", AdminOnly: true, IsChild: true),
         new("Manage prototypes", "/Admin/Prototypes", "/Admin/Prototype", AdminOnly: true, IsChild: true),
         new("Dependency health", "/Admin/DependencyHealth", "/Admin/Dependency", AdminOnly: true, IsChild: true),
+        new("Metrics", "/Admin/Metrics", "/Admin/Metrics", AdminOnly: true, IsChild: true),
+        new("Performance", "/Admin/Performance", "/Admin/Performance", AdminOnly: true, IsChild: true),
         new("GitHub cleanup", "/Admin/GitHubCleanup", "/Admin/GitHubCleanup", AdminOnly: true, IsChild: true),
         new("Exception requests", "/Admin/Exceptions", "/Admin/Exceptions", AdminOnly: true, IsChild: true)
     ];

@@ -15,6 +15,10 @@ public sealed class DetailsModel(
     IDeploymentWorkflowGenerator workflowGenerator,
     IProvisioningProgressService provisioningProgressService,
     ICompassCatalogService compassCatalogService,
+    IGitHubRepositoryDeployService gitHubRepositoryDeployService,
+    IPrototypePerformanceInsightsService performanceInsightsService,
+    IPrototypeAppServiceQuotaService appServiceQuotaService,
+    IAuditService auditService,
     IOptions<GitHubOptions> githubOptions,
     IOptions<CostControlOptions> costControlOptions) : PageModel
 {
@@ -25,6 +29,7 @@ public sealed class DetailsModel(
     public const string SettingsSection = "settings";
     public const string ContactsSection = "contacts";
     public const string HistorySection = "history";
+    public const string InsightsSection = "insights";
 
     private static readonly HashSet<string> ValidSections =
     [
@@ -32,7 +37,8 @@ public sealed class DetailsModel(
         GithubSecuritySection,
         SettingsSection,
         ContactsSection,
-        HistorySection
+        HistorySection,
+        InsightsSection
     ];
 
     public Prototype? Prototype { get; private set; }
@@ -51,6 +57,10 @@ public sealed class DetailsModel(
     public IReadOnlyList<PrototypeActivityItem> PagedActivityItems { get; private set; } = [];
     public IReadOnlyList<Prototype> SwitchablePrototypes { get; private set; } = [];
     public IReadOnlyList<ExceptionRequest> ExceptionRequests { get; private set; } = [];
+    public GitHubRepositoryDeploySnapshot? RepositoryDeploySnapshot { get; private set; }
+    public PrototypePerformanceSnapshot? PerformanceInsights { get; private set; }
+    public string? PerformanceInsightsStatus { get; private set; }
+    public PrototypeAppServiceQuotaReport? AppServiceQuotas { get; private set; }
 
     public const int ActivityPageSize = 10;
 
@@ -102,6 +112,9 @@ public sealed class DetailsModel(
     [BindProperty]
     public string? ExceptionReason { get; set; }
 
+    [BindProperty]
+    public string? RollbackCommitSha { get; set; }
+
     public IEnumerable<PrototypeAppSettingView> OrderedAppSettings =>
         AppSettings.OrderBy(setting => setting.Key, StringComparer.OrdinalIgnoreCase);
 
@@ -132,6 +145,7 @@ public sealed class DetailsModel(
         GithubSecuritySection => "Deploy",
         ContactsSection => "Access",
         HistorySection => "Activity",
+        InsightsSection => "Insights",
         SettingsSection => "Settings",
         _ => section
     };
@@ -139,9 +153,10 @@ public sealed class DetailsModel(
     public string SectionDescription(string section) => section switch
     {
         PrototypeSection => string.Empty,
-        GithubSecuritySection => "Repository connection and automated deployment.",
+        GithubSecuritySection => "Repository changes, GitHub Actions, and automated deployment.",
         ContactsSection => "People who can access and manage this prototype.",
         HistorySection => "Setup, deployment, password, and management actions.",
+        InsightsSection => "Application Insights usage for this hosted prototype.",
         SettingsSection => "Environment variables and prototype configuration.",
         _ => string.Empty
     };
@@ -216,6 +231,16 @@ public sealed class DetailsModel(
 
     public bool GitHubTokenConfigured => _githubOptions.IsConfigured;
 
+    public bool CanRollbackGitHubCommit =>
+        CanManage &&
+        HasGitHubRepository &&
+        GitHubTokenConfigured &&
+        Prototype?.Status == PrototypeStatus.Live;
+
+    public IReadOnlyList<GitHubWorkflowRunSummary> InProgressWorkflowRuns =>
+        RepositoryDeploySnapshot?.WorkflowRuns.Where(run => run.IsInProgress).ToList()
+        ?? [];
+
     public bool IsProvisioningActive =>
         Prototype is not null &&
         Prototype.Status is PrototypeStatus.Requested
@@ -269,6 +294,9 @@ public sealed class DetailsModel(
             ? "System"
             : PrototypeContactPresentation.GetDisplayName(actorEmail);
 
+    public static bool HasActivityStatusBadge(string status) =>
+        Enum.TryParse<ProvisioningJobStatus>(status, out _);
+
     public static string GetActivityStatusBadgeClass(string status) =>
         Enum.TryParse<ProvisioningJobStatus>(status, out var jobStatus)
             ? GetJobStatusClass(jobStatus)
@@ -277,7 +305,7 @@ public sealed class DetailsModel(
     public static string GetActivityStatusLabel(string status) =>
         Enum.TryParse<ProvisioningJobStatus>(status, out var jobStatus)
             ? GetJobStatusLabel(jobStatus)
-            : "Logged";
+            : string.Empty;
 
     public static string GetActivityItemClass(string status) => status switch
     {
@@ -1311,6 +1339,53 @@ public sealed class DetailsModel(
         return Prototype is not null;
     }
 
+    public async Task<IActionResult> OnPostRollbackCommitAsync(Guid id)
+    {
+        Prototype = await prototypeService.GetAccessibleAsync(id, User.GetEmail(), User.IsAdmin(), User.IsSupport());
+        if (Prototype is null)
+        {
+            return NotFound();
+        }
+
+        Contacts = await prototypeService.GetContactsAsync(id);
+        Section = GithubSecuritySection;
+
+        if (!CanRollbackGitHubCommit)
+        {
+            StatusMessage = "You do not have permission to roll back this repository.";
+            return RedirectToPage(new { id, section = GithubSecuritySection });
+        }
+
+        if (string.IsNullOrWhiteSpace(RollbackCommitSha))
+        {
+            StatusMessage = "Choose a commit to roll back to.";
+            return RedirectToPage(new { id, section = GithubSecuritySection });
+        }
+
+        var result = await gitHubRepositoryDeployService.RollbackToCommitAsync(
+            Prototype.GitHubRepositoryUrl,
+            RollbackCommitSha);
+
+        if (!result.Succeeded)
+        {
+            StatusMessage = string.IsNullOrWhiteSpace(result.ErrorMessage)
+                ? "Could not roll back the repository."
+                : result.ErrorMessage;
+            return RedirectToPage(new { id, section = GithubSecuritySection });
+        }
+
+        await auditService.RecordAsync(
+            id,
+            User.GetEmail(),
+            "GitHub rollback",
+            $"Forced branch {result.Branch} to commit {result.CommitSha}.");
+
+        StatusMessage =
+            $"Repository branch {result.Branch} was moved to {result.CommitSha[..Math.Min(7, result.CommitSha.Length)]}. " +
+            "GitHub Actions should redeploy that version shortly.";
+        return RedirectToPage(new { id, section = GithubSecuritySection });
+    }
+
     private async Task LoadPageDataAsync(Guid id)
     {
         Jobs = await prototypeService.GetJobsAsync(id);
@@ -1372,6 +1447,29 @@ public sealed class DetailsModel(
             }
         }
 
+        if ((ActiveSection == GithubSecuritySection || ActiveSection == PrototypeSection) &&
+            HasGitHubRepository &&
+            GitHubTokenConfigured)
+        {
+            RepositoryDeploySnapshot = await gitHubRepositoryDeployService.GetSnapshotAsync(
+                Prototype.GitHubRepositoryUrl);
+        }
+
+        if (ActiveSection == InsightsSection)
+        {
+            var performanceReport = await performanceInsightsService.GetReportAsync(Prototype.Id);
+            PerformanceInsightsStatus = performanceReport.StatusMessage;
+            PerformanceInsights = performanceReport.Selected
+                ?? performanceReport.FleetSummaries.FirstOrDefault(item => item.PrototypeId == Prototype.Id);
+        }
+
+        if ((ActiveSection == PrototypeSection || ActiveSection == InsightsSection) &&
+            Prototype.Status == PrototypeStatus.Live &&
+            !string.IsNullOrWhiteSpace(Prototype.AzureWebAppName))
+        {
+            AppServiceQuotas = await appServiceQuotaService.GetReportAsync(Prototype);
+        }
+
         ActivityItems = PrototypeActivityFeedBuilder.Build(Jobs, AuditEvents);
         ApplyActivityPaging();
         ExceptionRequests = await prototypeService.GetExceptionRequestsForPrototypeAsync(id);
@@ -1382,6 +1480,34 @@ public sealed class DetailsModel(
                 User.IsSupport()))
             .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    public static string GetWorkflowRunBadgeClass(GitHubWorkflowRunSummary run)
+    {
+        if (run.IsInProgress)
+        {
+            return "dfe-c-fe-badge dfe-c-fe-badge--info";
+        }
+
+        return run.Conclusion?.ToLowerInvariant() switch
+        {
+            "success" => "dfe-c-fe-badge dfe-c-fe-badge--success",
+            "failure" or "timed_out" or "startup_failure" => "dfe-c-fe-badge dfe-c-fe-badge--danger",
+            "cancelled" or "skipped" or "neutral" or "stale" => "dfe-c-fe-badge dfe-c-fe-badge--muted",
+            _ => "dfe-c-fe-badge dfe-c-fe-badge--muted"
+        };
+    }
+
+    public static string GetWorkflowRunLabel(GitHubWorkflowRunSummary run)
+    {
+        if (run.IsInProgress)
+        {
+            return run.Status.Replace('_', ' ');
+        }
+
+        return string.IsNullOrWhiteSpace(run.Conclusion)
+            ? run.Status.Replace('_', ' ')
+            : run.Conclusion.Replace('_', ' ');
     }
 
     public static string GetStatusClass(PrototypeStatus status) => ListModel.GetStatusBadgeClass(status);

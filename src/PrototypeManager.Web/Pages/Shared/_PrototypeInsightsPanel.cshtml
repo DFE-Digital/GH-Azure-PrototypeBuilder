@@ -1,0 +1,154 @@
+@model PrototypeManager.Web.Pages.Prototypes.DetailsModel
+@{
+    var insights = Model.PerformanceInsights;
+    var quotas = Model.AppServiceQuotas;
+}
+
+@if (quotas is not null)
+{
+    <section class="dfe-c-fe-panel govuk-!-margin-bottom-6">
+        <div class="dfe-c-fe-panel__header">
+            <div>
+                <h2 class="dfe-c-fe-heading govuk-!-margin-bottom-0">App Service quotas</h2>
+                <p class="govuk-body govuk-!-margin-top-2 govuk-!-margin-bottom-0">
+                    Free plan allows 60 minutes of CPU per day. Exceeding CPU or data-out quotas stops the app until the counter resets.
+                </p>
+            </div>
+        </div>
+
+        @{
+            var cpuDay = quotas.Available
+                ? quotas.Items.FirstOrDefault(item => item.IsCpuDay)
+                : null;
+        }
+        @if (cpuDay is not null)
+        {
+            <div class="govuk-!-margin-bottom-6">
+                @await Html.PartialAsync("_PrototypeCpuDayMeter", cpuDay)
+            </div>
+        }
+
+        @{
+            ViewData["Compact"] = false;
+        }
+        @await Html.PartialAsync("_PrototypeQuotasTable", quotas)
+
+        @if (quotas.Available && quotas.Items.Any(item => !string.IsNullOrWhiteSpace(item.HelpText)))
+        {
+            <ul class="govuk-list govuk-list--bullet govuk-!-margin-top-4 govuk-!-margin-bottom-0">
+                @foreach (var item in quotas.Items.Where(item => !string.IsNullOrWhiteSpace(item.HelpText)))
+                {
+                    <li><strong>@item.Name</strong> — @item.HelpText</li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+<section class="dfe-c-fe-panel">
+    <div class="dfe-c-fe-panel__header">
+        <div>
+            <h2 class="dfe-c-fe-heading govuk-!-margin-bottom-0">Application Insights</h2>
+            <p class="govuk-body govuk-!-margin-top-2 govuk-!-margin-bottom-0">
+                High-level usage for the last 7 days.
+            </p>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.PerformanceInsightsStatus))
+    {
+        <govuk-warning-text>
+            @Model.PerformanceInsightsStatus
+        </govuk-warning-text>
+    }
+    else if (insights is null)
+    {
+        <p class="govuk-body govuk-!-margin-bottom-0">
+            No Application Insights data is available for this prototype yet.
+        </p>
+    }
+    else if (!string.IsNullOrWhiteSpace(insights.ErrorMessage))
+    {
+        <govuk-warning-text>
+            @insights.ErrorMessage
+        </govuk-warning-text>
+    }
+    else
+    {
+        <div class="dfe-c-fe-dashboard__metrics govuk-!-margin-bottom-6">
+            <section class="dfe-c-fe-panel dfe-c-fe-metric">
+                <h3 class="dfe-c-fe-metric__label">Users</h3>
+                <p class="dfe-c-fe-metric__value">@insights.Users</p>
+            </section>
+            <section class="dfe-c-fe-panel dfe-c-fe-metric">
+                <h3 class="dfe-c-fe-metric__label">Sessions</h3>
+                <p class="dfe-c-fe-metric__value">@insights.Sessions</p>
+            </section>
+            <section class="dfe-c-fe-panel dfe-c-fe-metric">
+                <h3 class="dfe-c-fe-metric__label">Page views</h3>
+                <p class="dfe-c-fe-metric__value">@insights.PageViews</p>
+            </section>
+            <section class="dfe-c-fe-panel dfe-c-fe-metric">
+                <h3 class="dfe-c-fe-metric__label">Failed requests</h3>
+                <p class="dfe-c-fe-metric__value">@insights.FailedRequests</p>
+            </section>
+        </div>
+
+        <div class="govuk-grid-row">
+            <div class="govuk-grid-column-one-half">
+                <h3 class="govuk-heading-s">Browsers</h3>
+                @if (!insights.Browsers.Any())
+                {
+                    <p class="govuk-body">No browser data yet.</p>
+                }
+                else
+                {
+                    <table class="govuk-table">
+                        <thead class="govuk-table__head">
+                            <tr class="govuk-table__row">
+                                <th scope="col" class="govuk-table__header">Browser</th>
+                                <th scope="col" class="govuk-table__header">Views</th>
+                            </tr>
+                        </thead>
+                        <tbody class="govuk-table__body">
+                        @foreach (var row in insights.Browsers)
+                        {
+                            <tr class="govuk-table__row">
+                                <td class="govuk-table__cell">@row.Name</td>
+                                <td class="govuk-table__cell">@row.Count</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                }
+            </div>
+            <div class="govuk-grid-column-one-half">
+                <h3 class="govuk-heading-s">Top pages</h3>
+                @if (!insights.TopPages.Any())
+                {
+                    <p class="govuk-body">No page view data yet.</p>
+                }
+                else
+                {
+                    <table class="govuk-table">
+                        <thead class="govuk-table__head">
+                            <tr class="govuk-table__row">
+                                <th scope="col" class="govuk-table__header">Page</th>
+                                <th scope="col" class="govuk-table__header">Views</th>
+                            </tr>
+                        </thead>
+                        <tbody class="govuk-table__body">
+                        @foreach (var row in insights.TopPages)
+                        {
+                            <tr class="govuk-table__row">
+                                <td class="govuk-table__cell">@row.Name</td>
+                                <td class="govuk-table__cell">@row.Count</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    }
+</section>

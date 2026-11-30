@@ -237,6 +237,26 @@ The Development deploy workflow compiles this automatically and publishes it to 
 - required tags are applied by the Azure provisioner
 - expiry dates are capped by configuration
 
+## Application Insights and Performance
+
+New Azure-mode prototypes provision monitoring in the **same resource group** as the web app:
+
+- Log Analytics workspace (`s186d01-pt-law-…`)
+- workspace-based Application Insights (`s186d01-pt-ai-…`)
+- `APPLICATIONINSIGHTS_CONNECTION_STRING` on the web app (protected system setting)
+
+Kit scaffolds load a browser SDK script that reads the connection string at runtime from `/prototype-manager/appinsights-config` (from the app setting — not committed to Git). The App Service Application Insights **agent extension** is not enabled on Node kits (it can break startup). An explicit Log Analytics workspace avoids Azure creating a separate `ai_*_managed` resource group that fails DfE naming policy.
+
+### Where to view usage
+
+| Place | Audience | What it shows |
+|-------|----------|----------------|
+| Prototype **Overview** sidebar | Owners and people with access | Free plan App Service quotas (CPU, memory, data out, failed starts) |
+| Prototype **Insights** tab | Owners and people with access | Full quota table plus last 7 days App Insights: users, sessions, page views, browsers, top pages, failed requests |
+| Admin **Performance** (`/Admin/Performance`) | Admins | App Insights metrics with a prototype picker and fleet summary |
+
+Prototype Manager needs **Monitoring Reader** (or equivalent) on the subscription or prototype resource groups to query telemetry. Prototypes created before this change are not backfilled.
+
 ## Known MVP limitations
 
 - Azure provisioning expects a compiled ARM template to exist already

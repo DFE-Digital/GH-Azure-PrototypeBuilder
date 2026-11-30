@@ -69,6 +69,24 @@ public sealed class PrototypeAzureDeletionPolicyTests
         Assert.True(await policy.ShouldDeleteAzureResourcesAsync(prototype));
     }
 
+    [Fact]
+    public async Task ShouldDeleteAzureResourcesAsync_ReturnsTrue_WhenForceCleanup_EvenIfCreateNeverSucceeded()
+    {
+        var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync();
+        await using var context = CreateContext(connection);
+        var prototype = CreatePrototype(
+            azureSubscriptionId: "76c4c747-87a5-47c6-97f3-7248276192f1",
+            resourceGroupName: "pm-rg-test");
+
+        context.Prototypes.Add(prototype);
+        await context.SaveChangesAsync();
+
+        var policy = new PrototypeAzureDeletionPolicy(context);
+
+        Assert.True(await policy.ShouldDeleteAzureResourcesAsync(prototype, forceAzureCleanup: true));
+    }
+
     private static ProvisioningJob SucceededCreateJob(Guid prototypeId) => new()
     {
         PrototypeId = prototypeId,

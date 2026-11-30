@@ -144,6 +144,8 @@ internal sealed class PrototypeService(
             DeputyOwnerEmail = string.Empty,
             GitHubRepositoryUrl = repositoryUrl,
             RequiresRepositoryScaffold = true,
+            Branding = PrototypeBranding.Normalise(request.Branding),
+            ScaffoldPages = PrototypeScaffoldPages.Serialize(request.ScaffoldPages),
             CompassWorkItemId = workItem?.Id,
             CompassWorkItemTitle = workItem?.DisplayName ?? string.Empty,
             CompassProductId = product?.Id,
@@ -688,6 +690,87 @@ internal sealed class PrototypeService(
 
         await dbContext.SaveChangesAsync();
         await auditService.RecordAsync(id, actorEmail, "Delete queued", "Prototype marked for deletion and queued.");
+    }
+
+    public async Task AbandonSetupAsync(Guid id, string actorEmail)
+    {
+        var prototype = await GetTrackedPrototypeAsync(id);
+
+        if (prototype.Status is PrototypeStatus.Deleted or PrototypeStatus.Deleting)
+        {
+            throw new ValidationException("This prototype is already being deleted.");
+        }
+
+        if (prototype.Status is PrototypeStatus.Archived)
+        {
+            throw new ValidationException("Archived prototypes cannot be abandoned from setup. Delete them from the details page.");
+        }
+
+        var activeJobs = await dbContext.ProvisioningJobs
+            .Where(job =>
+                job.PrototypeId == id &&
+                job.Type != ProvisioningJobType.Delete &&
+                (job.Status == ProvisioningJobStatus.Queued || job.Status == ProvisioningJobStatus.Running))
+            .ToListAsync();
+
+        foreach (var job in activeJobs)
+        {
+            job.Status = ProvisioningJobStatus.Cancelled;
+            job.CompletedAt = DateTimeOffset.UtcNow;
+            job.ErrorMessage = "Cancelled by user — setup abandoned and cleanup queued.";
+        }
+
+        // Mid-flight Create may not have persisted Azure names yet; naming is deterministic from slug.
+        if (string.IsNullOrWhiteSpace(prototype.AzureResourceGroupName))
+        {
+            prototype.AzureResourceGroupName = PrototypeResourceNaming.CreateResourceGroupName(prototype.Slug);
+        }
+
+        if (string.IsNullOrWhiteSpace(prototype.AzureWebAppName))
+        {
+            prototype.AzureWebAppName = PrototypeResourceNaming.CreateWebAppName(prototype.Slug);
+        }
+
+        prototype.Status = PrototypeStatus.Deleting;
+
+        var existingDeleteQueued = await dbContext.ProvisioningJobs.AnyAsync(job =>
+            job.PrototypeId == id &&
+            job.Type == ProvisioningJobType.Delete &&
+            (job.Status == ProvisioningJobStatus.Queued || job.Status == ProvisioningJobStatus.Running));
+
+        if (!existingDeleteQueued)
+        {
+            dbContext.ProvisioningJobs.Add(new ProvisioningJob
+            {
+                PrototypeId = id,
+                Type = ProvisioningJobType.Delete,
+                Status = ProvisioningJobStatus.Queued,
+                CreatedAt = DateTimeOffset.UtcNow,
+                AttemptCount = 0,
+                ForceAzureCleanup = true
+            });
+        }
+        else
+        {
+            var deleteJobs = await dbContext.ProvisioningJobs
+                .Where(job =>
+                    job.PrototypeId == id &&
+                    job.Type == ProvisioningJobType.Delete &&
+                    job.Status == ProvisioningJobStatus.Queued)
+                .ToListAsync();
+
+            foreach (var deleteJob in deleteJobs)
+            {
+                deleteJob.ForceAzureCleanup = true;
+            }
+        }
+
+        await dbContext.SaveChangesAsync();
+        await auditService.RecordAsync(
+            id,
+            actorEmail,
+            "Setup abandoned",
+            "In-flight setup jobs were cancelled. Azure hosting cleanup was queued; GitHub repositories are left for manual cleanup.");
     }
 
     public async Task RetryProvisioningAsync(Guid id, string actorEmail)

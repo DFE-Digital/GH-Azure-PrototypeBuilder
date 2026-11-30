@@ -1,0 +1,54 @@
+<dialog id="cancel-setup-modal"
+        class="dfe-f-modal govuk-!-margin-0"
+        data-module="dfe-f-modal"
+        aria-labelledby="cancel-setup-modal-title"
+        aria-describedby="cancel-setup-modal-description">
+    <div class="dfe-f-modal__panel">
+        <header class="dfe-f-modal__header">
+            <h2 class="govuk-heading-m dfe-f-modal__title" id="cancel-setup-modal-title">Cancel setup and clean up</h2>
+            <button type="button" class="dfe-f-modal__close" data-dfe-modal-close aria-label="Close">
+                <span class="dfe-f-modal__close-x" aria-hidden="true">x</span>
+            </button>
+        </header>
+        <div class="dfe-f-modal__body" id="cancel-setup-modal-description">
+            <p class="govuk-body">
+                This stops any stuck or in-progress setup jobs for
+                <strong id="cancel-setup-modal-name"></strong>,
+                removes Azure resources created for this prototype, and removes it from Prototype Manager.
+                <span id="cancel-setup-modal-github-note" hidden>
+                    The GitHub repository will not be deleted automatically — clean it up manually in GitHub afterwards (listed under Admin → GitHub cleanup).
+                </span>
+                This action cannot be undone.
+            </p>
+            <p class="govuk-body">
+                To confirm, type the prototype app name <strong id="cancel-setup-modal-name-hint"></strong> below.
+            </p>
+            <div class="govuk-form-group" id="cancel-setup-modal-form-group">
+                <label class="govuk-label" for="cancel-setup-modal-input">Prototype app name</label>
+                <span class="govuk-error-message" id="cancel-setup-modal-error" hidden>
+                    Enter the prototype app name exactly to confirm cancellation.
+                </span>
+                <input class="govuk-input govuk-input--width-20"
+                       id="cancel-setup-modal-input"
+                       name="ConfirmName"
+                       type="text"
+                       autocomplete="off"
+                       spellcheck="false"
+                       aria-describedby="cancel-setup-modal-error" />
+            </div>
+        </div>
+        <footer class="dfe-f-modal__footer">
+            <button type="submit"
+                    class="govuk-button govuk-button--warning"
+                    id="cancel-setup-modal-submit"
+                    disabled>
+                Cancel setup and clean up
+            </button>
+            <button type="button"
+                    class="govuk-button govuk-button--secondary"
+                    data-dfe-modal-close>
+                Keep waiting
+            </button>
+        </footer>
+    </div>
+</dialog>

@@ -39,6 +39,12 @@ public sealed class SetupModel(
             User.IsAdmin(),
             User.IsSupport());
 
+    public bool CanAbandonSetup =>
+        CanDeletePrototype &&
+        Prototype is not null &&
+        Prototype.Status is not (PrototypeStatus.Deleted or PrototypeStatus.Deleting or PrototypeStatus.Archived) &&
+        (Progress.IsActive || Progress.IsFailed || !Progress.IsComplete);
+
     public bool HasLiveHosting =>
         Prototype is not null &&
         (Prototype.Status == PrototypeStatus.Live ||
@@ -105,6 +111,15 @@ public sealed class SetupModel(
             canManage,
             _githubOptions.IsConfigured);
 
+        var canDelete = PrototypeAccess.CanDeletePrototype(
+            prototype,
+            User.GetEmail(),
+            User.IsAdmin(),
+            User.IsSupport());
+        var canAbandon = canDelete &&
+            prototype.Status is not (PrototypeStatus.Deleted or PrototypeStatus.Deleting or PrototypeStatus.Archived) &&
+            (progress.IsActive || progress.IsFailed || !progress.IsComplete);
+
         return new JsonResult(new
         {
             showProgress = provisioningProgressService.ShouldShowProgress(prototype, jobs, auditEvents),
@@ -119,6 +134,7 @@ public sealed class SetupModel(
             canRetryProvisioning = retry.CanRetryProvisioning,
             canRetryScaffold = retry.CanRetryScaffold,
             canRetryGitHubDeployment = retry.CanRetryGitHubDeployment,
+            canAbandonSetup = canAbandon,
             retryBlockedReason = retry.BlockedReason,
             failedTaskId = retry.FailedTaskId,
             retryButtonLabel = SetupRetryEvaluator.GetRetryButtonLabel(retry.FailedTaskId),
@@ -219,8 +235,7 @@ public sealed class SetupModel(
             "A GitHub Actions workflow and publish profile are being added so pushes can deploy to Azure automatically.",
         ProvisioningTasks.GitHubDeploy =>
             "GitHub Actions is building and publishing the prototype kit to the Azure web app.",
-        ProvisioningTasks.SiteVerify =>
-            "Prototype Manager is checking that the live site responds. This can take a few minutes after the first deploy.",
+        ProvisioningTasks.SiteVerify => ProvisioningTasks.SiteVerifyDescription,
         _ => "Prototype Manager is preparing the next setup step."
     };
 }

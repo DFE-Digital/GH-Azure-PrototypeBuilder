@@ -68,7 +68,12 @@ public static class InfrastructureServiceCollectionExtensions
             {
                 UseProxy = false
             });
-        services.AddHttpClient(PrototypeSiteVerifier.HttpClientName)
+        services.AddHttpClient(PrototypeSiteVerifier.HttpClientName, client =>
+            {
+                // Keep per-request timeout short so a hung App Service response cannot abort
+                // the whole deployment verification poll loop (default HttpClient timeout is 100s).
+                client.Timeout = TimeSpan.FromSeconds(20);
+            })
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
                 UseProxy = false
@@ -140,10 +145,17 @@ public static class InfrastructureServiceCollectionExtensions
         });
         services.AddScoped<ICostControlPolicy, CostControlPolicy>();
         services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<IOperationsMetricsService, OperationsMetricsService>();
+        services.AddScoped<IPrototypePerformanceInsightsService, PrototypePerformanceInsightsService>();
+        services.AddScoped<MockPrototypeAppServiceQuotaService>();
+        services.AddScoped<AzurePrototypeAppServiceQuotaService>();
+        services.AddScoped<IPrototypeAppServiceQuotaService, PrototypeAppServiceQuotaService>();
+        services.AddScoped<IBrowserAlertsService, BrowserAlertsService>();
         services.AddScoped<IDeploymentWorkflowGenerator, DeploymentWorkflowGenerator>();
         services.AddScoped<IProvisioningProgressService, ProvisioningProgressService>();
         services.AddScoped<IPrototypeSiteVerifier, PrototypeSiteVerifier>();
         services.AddScoped<IGitHubDeploymentService, GitHubDeploymentService>();
+        services.AddScoped<IGitHubRepositoryDeployService, GitHubRepositoryDeployService>();
         services.AddScoped<GitHubTokenIdentityService>();
         services.AddScoped<IGitHubTokenIdentityService, GitHubTokenIdentityService>();
         services.AddScoped<MockGitHubRepositoryScaffoldService>();
@@ -240,6 +252,7 @@ public static class InfrastructureServiceCollectionExtensions
             // No EF migrations in-repo yet; create schema from the model for Azure SQL.
             await context.Database.EnsureCreatedAsync();
             await context.ApplySqlServerAppUserProfileUpdatesAsync();
+            await context.ApplySqlServerPrototypeOptionsUpdatesAsync();
         }
 
         // Catalog defaults (business areas, GitHub orgs) are required in every environment.

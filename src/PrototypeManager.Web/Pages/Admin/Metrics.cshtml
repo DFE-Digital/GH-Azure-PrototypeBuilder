@@ -1,0 +1,210 @@
+@page
+@model PrototypeManager.Web.Pages.Admin.MetricsModel
+@{
+    ViewData["Title"] = "Metrics";
+    ViewData[AdminNavigation.SectionViewDataKey] = AdminNavigation.MetricsSection;
+    var report = Model.Report;
+}
+
+<div class="dfe-c-fe-shell">
+    <header class="dfe-c-fe-page-header">
+        <div class="dfe-c-fe-page-header__intro">
+            <h1 class="dfe-c-fe-title">@AdminNavigation.SectionTitle(AdminNavigation.MetricsSection)</h1>
+            <p class="dfe-c-fe-text govuk-!-margin-bottom-0">
+                How long create and change jobs take, plus who is using Prototype Manager.
+                Generated @report.GeneratedAt.ToString("dd MMM yyyy HH:mm") UTC.
+            </p>
+        </div>
+    </header>
+
+    <div class="dfe-c-fe-dashboard__metrics govuk-!-margin-bottom-6">
+        <section class="dfe-c-fe-panel dfe-c-fe-metric">
+            <h2 class="dfe-c-fe-metric__label">Avg create time</h2>
+            <p class="dfe-c-fe-metric__value">@MetricsModel.FormatDuration(report.CreateDuration.Average)</p>
+            <p class="dfe-c-fe-metric__action govuk-!-margin-bottom-0">
+                @report.CreateDuration.SampleCount completed creates
+            </p>
+        </section>
+        <section class="dfe-c-fe-panel dfe-c-fe-metric">
+            <h2 class="dfe-c-fe-metric__label">Avg change time</h2>
+            <p class="dfe-c-fe-metric__value">@MetricsModel.FormatDuration(report.ChangeProcessingDuration.Average)</p>
+            <p class="dfe-c-fe-metric__action govuk-!-margin-bottom-0">
+                @report.ChangeProcessingDuration.SampleCount succeeded jobs
+            </p>
+        </section>
+        <section class="dfe-c-fe-panel dfe-c-fe-metric">
+            <h2 class="dfe-c-fe-metric__label">Active users (7 days)</h2>
+            <p class="dfe-c-fe-metric__value">@report.ActiveUsersLast7Days</p>
+            <p class="dfe-c-fe-metric__action govuk-!-margin-bottom-0">
+                @report.ActiveUsersLast30Days in the last 30 days
+            </p>
+        </section>
+        <section class="dfe-c-fe-panel dfe-c-fe-metric">
+            <h2 class="dfe-c-fe-metric__label">Users making changes (7 days)</h2>
+            <p class="dfe-c-fe-metric__value">@report.UsersMakingChangesLast7Days</p>
+            <p class="dfe-c-fe-metric__action govuk-!-margin-bottom-0">
+                @report.UsersMakingChangesLast30Days in the last 30 days
+            </p>
+        </section>
+    </div>
+
+    <section class="dfe-c-fe-panel govuk-!-margin-bottom-6">
+        <h2 class="govuk-heading-m">Create journey duration</h2>
+        <p class="govuk-body">
+            Time from prototype request to setup finished (hosting ready, or deployment verified when GitHub deploy runs).
+        </p>
+        @if (report.CreateDuration.SampleCount == 0)
+        {
+            <p class="govuk-body">No completed create journeys yet.</p>
+        }
+        else
+        {
+            <dl class="govuk-summary-list govuk-!-margin-bottom-6">
+                <div class="govuk-summary-list__row">
+                    <dt class="govuk-summary-list__key">Samples</dt>
+                    <dd class="govuk-summary-list__value">@report.CreateDuration.SampleCount</dd>
+                </div>
+                <div class="govuk-summary-list__row">
+                    <dt class="govuk-summary-list__key">Average</dt>
+                    <dd class="govuk-summary-list__value">@MetricsModel.FormatDuration(report.CreateDuration.Average)</dd>
+                </div>
+                <div class="govuk-summary-list__row">
+                    <dt class="govuk-summary-list__key">Median</dt>
+                    <dd class="govuk-summary-list__value">@MetricsModel.FormatDuration(report.CreateDuration.Median)</dd>
+                </div>
+                <div class="govuk-summary-list__row">
+                    <dt class="govuk-summary-list__key">95th percentile</dt>
+                    <dd class="govuk-summary-list__value">@MetricsModel.FormatDuration(report.CreateDuration.P95)</dd>
+                </div>
+                <div class="govuk-summary-list__row">
+                    <dt class="govuk-summary-list__key">Fastest / slowest</dt>
+                    <dd class="govuk-summary-list__value">
+                        @MetricsModel.FormatDuration(report.CreateDuration.Min)
+                        /
+                        @MetricsModel.FormatDuration(report.CreateDuration.Max)
+                    </dd>
+                </div>
+            </dl>
+
+            <h3 class="govuk-heading-s">Recent creates</h3>
+            <table class="govuk-table">
+                <thead class="govuk-table__head">
+                    <tr class="govuk-table__row">
+                        <th scope="col" class="govuk-table__header">Prototype</th>
+                        <th scope="col" class="govuk-table__header">Started</th>
+                        <th scope="col" class="govuk-table__header">Finished</th>
+                        <th scope="col" class="govuk-table__header">Duration</th>
+                    </tr>
+                </thead>
+                <tbody class="govuk-table__body">
+                @foreach (var sample in report.RecentCreates)
+                {
+                    <tr class="govuk-table__row">
+                        <td class="govuk-table__cell">
+                            <a class="govuk-link" asp-page="/Prototypes/Details" asp-route-id="@sample.PrototypeId">@sample.PrototypeName</a>
+                        </td>
+                        <td class="govuk-table__cell">@sample.StartedAt.ToString("dd MMM yyyy HH:mm")</td>
+                        <td class="govuk-table__cell">@sample.CompletedAt.ToString("dd MMM yyyy HH:mm")</td>
+                        <td class="govuk-table__cell">@MetricsModel.FormatDuration(sample.Duration)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
+
+    <section class="dfe-c-fe-panel govuk-!-margin-bottom-6">
+        <h2 class="govuk-heading-m">Change processing time</h2>
+        <p class="govuk-body">
+            How long succeeded password, config, and delete jobs took once processing started.
+        </p>
+        @if (report.ChangeProcessingDuration.SampleCount == 0)
+        {
+            <p class="govuk-body">No succeeded change jobs yet.</p>
+        }
+        else
+        {
+            <dl class="govuk-summary-list govuk-!-margin-bottom-6">
+                <div class="govuk-summary-list__row">
+                    <dt class="govuk-summary-list__key">Samples</dt>
+                    <dd class="govuk-summary-list__value">@report.ChangeProcessingDuration.SampleCount</dd>
+                </div>
+                <div class="govuk-summary-list__row">
+                    <dt class="govuk-summary-list__key">Average</dt>
+                    <dd class="govuk-summary-list__value">@MetricsModel.FormatDuration(report.ChangeProcessingDuration.Average)</dd>
+                </div>
+                <div class="govuk-summary-list__row">
+                    <dt class="govuk-summary-list__key">Median</dt>
+                    <dd class="govuk-summary-list__value">@MetricsModel.FormatDuration(report.ChangeProcessingDuration.Median)</dd>
+                </div>
+                <div class="govuk-summary-list__row">
+                    <dt class="govuk-summary-list__key">95th percentile</dt>
+                    <dd class="govuk-summary-list__value">@MetricsModel.FormatDuration(report.ChangeProcessingDuration.P95)</dd>
+                </div>
+            </dl>
+
+            <table class="govuk-table">
+                <thead class="govuk-table__head">
+                    <tr class="govuk-table__row">
+                        <th scope="col" class="govuk-table__header">Job type</th>
+                        <th scope="col" class="govuk-table__header">Samples</th>
+                        <th scope="col" class="govuk-table__header">Average</th>
+                        <th scope="col" class="govuk-table__header">Median</th>
+                        <th scope="col" class="govuk-table__header">95th percentile</th>
+                    </tr>
+                </thead>
+                <tbody class="govuk-table__body">
+                @foreach (var summary in report.ChangeDurationsByType)
+                {
+                    <tr class="govuk-table__row">
+                        <td class="govuk-table__cell">@summary.JobType</td>
+                        <td class="govuk-table__cell">@summary.Duration.SampleCount</td>
+                        <td class="govuk-table__cell">@MetricsModel.FormatDuration(summary.Duration.Average)</td>
+                        <td class="govuk-table__cell">@MetricsModel.FormatDuration(summary.Duration.Median)</td>
+                        <td class="govuk-table__cell">@MetricsModel.FormatDuration(summary.Duration.P95)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
+
+    <section class="dfe-c-fe-panel">
+        <h2 class="govuk-heading-m">Users making changes</h2>
+        <p class="govuk-body">
+            People who recorded audit activity in the last 30 days, excluding system jobs.
+        </p>
+        @if (!report.TopUsersMakingChanges.Any())
+        {
+            <p class="govuk-body">No user-driven changes in the last 30 days.</p>
+        }
+        else
+        {
+            <table class="govuk-table">
+                <thead class="govuk-table__head">
+                    <tr class="govuk-table__row">
+                        <th scope="col" class="govuk-table__header">User</th>
+                        <th scope="col" class="govuk-table__header">Changes (30 days)</th>
+                        <th scope="col" class="govuk-table__header">Last change</th>
+                        <th scope="col" class="govuk-table__header">Last signed in</th>
+                    </tr>
+                </thead>
+                <tbody class="govuk-table__body">
+                @foreach (var user in report.TopUsersMakingChanges)
+                {
+                    <tr class="govuk-table__row">
+                        <td class="govuk-table__cell">@user.Email</td>
+                        <td class="govuk-table__cell">@user.ChangeCountLast30Days</td>
+                        <td class="govuk-table__cell">
+                            @(user.LastChangeAt?.ToString("dd MMM yyyy HH:mm") ?? "—")
+                        </td>
+                        <td class="govuk-table__cell">
+                            @(user.LastSignedInAt?.ToString("dd MMM yyyy HH:mm") ?? "—")
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
+</div>

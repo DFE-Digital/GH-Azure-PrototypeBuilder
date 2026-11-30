@@ -37,6 +37,12 @@ public interface IPrototypeService
     Task ChangePasswordAsync(Guid id, string newPassword, string actorEmail);
     Task ArchiveAsync(Guid id, string actorEmail);
     Task DeleteAsync(Guid id, string actorEmail);
+    /// <summary>
+    /// Cancels in-flight setup jobs, removes Azure resources created for this prototype
+    /// (even if Create never finished), and queues deletion of the Prototype Manager entry.
+    /// GitHub repositories are left for manual cleanup.
+    /// </summary>
+    Task AbandonSetupAsync(Guid id, string actorEmail);
     Task RetryProvisioningAsync(Guid id, string actorEmail);
     Task RetryScaffoldGitHubRepositoryAsync(Guid id, string actorEmail);
     Task ConfigureGitHubDeploymentAsync(Guid id, string actorEmail);
@@ -157,7 +163,10 @@ public interface IPrototypeProvisioner
 {
     Task<ProvisioningResult> CreatePrototypeAsync(Prototype prototype, string prototypePassword, CancellationToken cancellationToken = default);
     Task<ProvisioningResult> UpdatePasswordAsync(Prototype prototype, string prototypePassword, CancellationToken cancellationToken = default);
-    Task DeletePrototypeAsync(Prototype prototype, CancellationToken cancellationToken = default);
+    Task DeletePrototypeAsync(
+        Prototype prototype,
+        CancellationToken cancellationToken = default,
+        bool forceAzureCleanup = false);
 }
 
 public interface ICostControlPolicy
@@ -187,6 +196,71 @@ public interface IDeploymentWorkflowGenerator
 public interface IGitHubDeploymentService
 {
     Task<GitHubDeploymentResult> ConfigureAsync(Prototype prototype, CancellationToken cancellationToken = default);
+}
+
+public interface IGitHubRepositoryDeployService
+{
+    Task<GitHubRepositoryDeploySnapshot> GetSnapshotAsync(
+        string repositoryUrl,
+        int commitLimit = 12,
+        int workflowRunLimit = 8,
+        CancellationToken cancellationToken = default);
+
+    Task<GitHubRollbackResult> RollbackToCommitAsync(
+        string repositoryUrl,
+        string commitSha,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed class GitHubRepositoryDeploySnapshot
+{
+    public string Branch { get; init; } = string.Empty;
+    public string? HeadSha { get; init; }
+    public string? ActionsUrl { get; init; }
+    public IReadOnlyList<GitHubCommitSummary> Commits { get; init; } = [];
+    public IReadOnlyList<GitHubWorkflowRunSummary> WorkflowRuns { get; init; } = [];
+    public string? ErrorMessage { get; init; }
+}
+
+public sealed class GitHubCommitSummary
+{
+    public required string Sha { get; init; }
+    public string ShortSha => Sha.Length >= 7 ? Sha[..7] : Sha;
+    public required string Message { get; init; }
+    public string AuthorName { get; init; } = string.Empty;
+    public DateTimeOffset? CommittedAt { get; init; }
+    public string HtmlUrl { get; init; } = string.Empty;
+    public bool IsHead { get; init; }
+}
+
+public sealed class GitHubWorkflowRunSummary
+{
+    public long Id { get; init; }
+    public required string Name { get; init; }
+    public required string Status { get; init; }
+    public string? Conclusion { get; init; }
+    public string Branch { get; init; } = string.Empty;
+    public string HeadSha { get; init; } = string.Empty;
+    public string ShortHeadSha => HeadSha.Length >= 7 ? HeadSha[..7] : HeadSha;
+    public string DisplayTitle { get; init; } = string.Empty;
+    public string HtmlUrl { get; init; } = string.Empty;
+    public DateTimeOffset? CreatedAt { get; init; }
+    public DateTimeOffset? UpdatedAt { get; init; }
+    public bool IsInProgress =>
+        string.Equals(Status, "queued", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Status, "in_progress", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Status, "pending", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Status, "waiting", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Status, "requested", StringComparison.OrdinalIgnoreCase);
+}
+
+public sealed class GitHubRollbackResult
+{
+    public required bool Succeeded { get; init; }
+    public string Branch { get; init; } = string.Empty;
+    public string CommitSha { get; init; } = string.Empty;
+    public string? ActionsUrl { get; init; }
+    public string? ErrorMessage { get; init; }
 }
 
 public interface IPrototypeSiteVerifier
@@ -251,6 +325,8 @@ public sealed class CreateScaffoldedPrototypeRequest
     public string? CompassProductId { get; set; }
     public string PrototypePassword { get; set; } = string.Empty;
     public bool DeclarationAgreed { get; set; }
+    public string Branding { get; set; } = PrototypeBranding.GovUk;
+    public List<string> ScaffoldPages { get; set; } = [];
 }
 
 public sealed class CompassApiOptions
@@ -570,4 +646,186 @@ public interface IGitHubPrototypeCodebaseAssessor
     Task<PrototypeCodebaseAssessment> AssessAsync(
         string repositoryUrl,
         CancellationToken cancellationToken = default);
+}
+
+public interface IOperationsMetricsService
+{
+    Task<OperationsMetricsReport> GetReportAsync(CancellationToken cancellationToken = default);
+}
+
+public interface IPrototypePerformanceInsightsService
+{
+    Task<PrototypePerformanceReport> GetReportAsync(
+        Guid? prototypeId = null,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IBrowserAlertsService
+{
+    Task<BrowserAlertsTokenStatus> GetTokenStatusAsync(string email, CancellationToken cancellationToken = default);
+    Task<string> CreateOrRotateTokenAsync(string email, string? displayName, CancellationToken cancellationToken = default);
+    Task RevokeTokenAsync(string email, CancellationToken cancellationToken = default);
+    Task<BrowserAlertsFeed?> GetAlertsForTokenAsync(string token, CancellationToken cancellationToken = default);
+}
+
+public sealed class BrowserAlertsTokenStatus
+{
+    public bool HasToken { get; init; }
+    public DateTimeOffset? CreatedAt { get; init; }
+}
+
+public sealed class BrowserAlertsFeed
+{
+    public DateTimeOffset GeneratedAt { get; init; } = DateTimeOffset.UtcNow;
+    public required string Email { get; init; }
+    public IReadOnlyList<BrowserAlertItem> Alerts { get; init; } = [];
+}
+
+public sealed class BrowserAlertItem
+{
+    public required string Id { get; init; }
+    public required Guid PrototypeId { get; init; }
+    public required string PrototypeName { get; init; }
+    public required string Kind { get; init; }
+    public required string Title { get; init; }
+    public required string Body { get; init; }
+    public required string Path { get; init; }
+    public DateTimeOffset OccurredAt { get; init; }
+}
+
+public sealed class OperationsMetricsReport
+{
+    public DateTimeOffset GeneratedAt { get; init; } = DateTimeOffset.UtcNow;
+    public required DurationSummary CreateDuration { get; init; }
+    public required DurationSummary ChangeProcessingDuration { get; init; }
+    public IReadOnlyList<JobTypeDurationSummary> ChangeDurationsByType { get; init; } = [];
+    public IReadOnlyList<CreateDurationSample> RecentCreates { get; init; } = [];
+    public int ActiveUsersLast7Days { get; init; }
+    public int ActiveUsersLast30Days { get; init; }
+    public int UsersMakingChangesLast7Days { get; init; }
+    public int UsersMakingChangesLast30Days { get; init; }
+    public IReadOnlyList<UserActivityRow> TopUsersMakingChanges { get; init; } = [];
+}
+
+public sealed class DurationSummary
+{
+    public int SampleCount { get; init; }
+    public TimeSpan? Average { get; init; }
+    public TimeSpan? Median { get; init; }
+    public TimeSpan? P95 { get; init; }
+    public TimeSpan? Min { get; init; }
+    public TimeSpan? Max { get; init; }
+}
+
+public sealed class JobTypeDurationSummary
+{
+    public required string JobType { get; init; }
+    public required DurationSummary Duration { get; init; }
+}
+
+public sealed class CreateDurationSample
+{
+    public Guid PrototypeId { get; init; }
+    public required string PrototypeName { get; init; }
+    public DateTimeOffset StartedAt { get; init; }
+    public DateTimeOffset CompletedAt { get; init; }
+    public TimeSpan Duration { get; init; }
+}
+
+public sealed class UserActivityRow
+{
+    public required string Email { get; init; }
+    public int ChangeCountLast30Days { get; init; }
+    public DateTimeOffset? LastChangeAt { get; init; }
+    public DateTimeOffset? LastSignedInAt { get; init; }
+}
+
+public sealed class PrototypePerformanceReport
+{
+    public DateTimeOffset GeneratedAt { get; init; } = DateTimeOffset.UtcNow;
+    public int LookbackDays { get; init; } = 7;
+    public bool AzureModeEnabled { get; init; }
+    public string? StatusMessage { get; init; }
+    public IReadOnlyList<PrototypePerformanceOption> Prototypes { get; init; } = [];
+    public Guid? SelectedPrototypeId { get; init; }
+    public PrototypePerformanceSnapshot? Selected { get; init; }
+    public IReadOnlyList<PrototypePerformanceSnapshot> FleetSummaries { get; init; } = [];
+}
+
+public sealed class PrototypePerformanceOption
+{
+    public Guid Id { get; init; }
+    public required string Name { get; init; }
+    public required string WebAppName { get; init; }
+}
+
+public sealed class PrototypePerformanceSnapshot
+{
+    public Guid PrototypeId { get; set; }
+    public required string PrototypeName { get; set; }
+    public required string WebAppName { get; set; }
+    public string? AppInsightsResourceId { get; set; }
+    public bool AppInsightsAvailable { get; set; }
+    public string? ErrorMessage { get; set; }
+    public long Users { get; set; }
+    public long Sessions { get; set; }
+    public long PageViews { get; set; }
+    public long FailedRequests { get; set; }
+    public IReadOnlyList<NamedCountRow> Browsers { get; set; } = [];
+    public IReadOnlyList<NamedCountRow> TopPages { get; set; } = [];
+}
+
+public sealed class NamedCountRow
+{
+    public required string Name { get; init; }
+    public long Count { get; init; }
+}
+
+public interface IPrototypeAppServiceQuotaService
+{
+    Task<PrototypeAppServiceQuotaReport> GetReportAsync(
+        Prototype prototype,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed class PrototypeAppServiceQuotaReport
+{
+    public bool Available { get; init; }
+    public string? StatusMessage { get; init; }
+    public string? Sku { get; init; }
+    public bool IsFreeTier { get; init; }
+    public IReadOnlyList<PrototypeAppServiceQuotaItem> Items { get; init; } = [];
+}
+
+public sealed class PrototypeAppServiceQuotaItem
+{
+    /// <summary>Free plan daily CPU allowance shown in Prototype Manager (matches Azure Free tier).</summary>
+    public const double FreeCpuDayMinutes = 60d;
+
+    public required string Key { get; init; }
+    public required string Name { get; init; }
+    public required string UsageDisplay { get; init; }
+    public required string LimitDisplay { get; init; }
+    public required string ResetDisplay { get; init; }
+    public double CurrentValue { get; init; }
+    public double Limit { get; init; }
+    public string Unit { get; init; } = string.Empty;
+    public DateTimeOffset? NextResetOn { get; init; }
+    public string? HelpText { get; init; }
+    public double? PercentUsed =>
+        Limit > 0 ? Math.Min(100d, Math.Round(CurrentValue / Limit * 100d, 1)) : null;
+
+    public bool IsCpuDay =>
+        Key.Equals("CpuTime", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Usage against the fixed 60-minute Free daily CPU allowance.</summary>
+    public double CpuDayPercentUsed =>
+        Math.Min(100d, Math.Round(Math.Max(0d, CurrentValue) / FreeCpuDayMinutes * 100d, 1));
+
+    public string CpuDayToneClass =>
+        CpuDayPercentUsed > 80d
+            ? "prototype-quota-meter__fill--danger"
+            : CpuDayPercentUsed > 60d
+                ? "prototype-quota-meter__fill--warning"
+                : "prototype-quota-meter__fill--ok";
 }

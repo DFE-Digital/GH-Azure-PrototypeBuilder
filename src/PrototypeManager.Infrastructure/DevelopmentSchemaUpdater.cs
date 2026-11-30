@@ -75,6 +75,22 @@ internal static class DevelopmentSchemaUpdater
             await dbContext.Database.ExecuteSqlRawAsync("""ALTER TABLE "Prototypes" ADD COLUMN "TemporarySkuUntil" TEXT NULL;""");
         }
 
+        if (!await ColumnExistsAsync(connection, "Prototypes", "Branding"))
+        {
+            await dbContext.Database.ExecuteSqlRawAsync("""ALTER TABLE "Prototypes" ADD COLUMN "Branding" TEXT NOT NULL DEFAULT 'GOV.UK';""");
+        }
+
+        if (!await ColumnExistsAsync(connection, "Prototypes", "ScaffoldPages"))
+        {
+            await dbContext.Database.ExecuteSqlRawAsync("""ALTER TABLE "Prototypes" ADD COLUMN "ScaffoldPages" TEXT NOT NULL DEFAULT '';""");
+        }
+
+        if (!await ColumnExistsAsync(connection, "ProvisioningJobs", "ForceAzureCleanup"))
+        {
+            await dbContext.Database.ExecuteSqlRawAsync(
+                """ALTER TABLE "ProvisioningJobs" ADD COLUMN "ForceAzureCleanup" INTEGER NOT NULL DEFAULT 0;""");
+        }
+
         await dbContext.Database.ExecuteSqlRawAsync(
             """
             CREATE TABLE IF NOT EXISTS "BusinessAreas" (
@@ -114,10 +130,21 @@ internal static class DevelopmentSchemaUpdater
             await dbContext.Database.ExecuteSqlRawAsync("""ALTER TABLE "AppUsers" ADD COLUMN "LastSignedInAt" TEXT NULL;""");
         }
 
+        if (!await ColumnExistsAsync(connection, "AppUsers", "BrowserAlertsTokenHash"))
+        {
+            await dbContext.Database.ExecuteSqlRawAsync("""ALTER TABLE "AppUsers" ADD COLUMN "BrowserAlertsTokenHash" TEXT NULL;""");
+        }
+
+        if (!await ColumnExistsAsync(connection, "AppUsers", "BrowserAlertsTokenCreatedAt"))
+        {
+            await dbContext.Database.ExecuteSqlRawAsync("""ALTER TABLE "AppUsers" ADD COLUMN "BrowserAlertsTokenCreatedAt" TEXT NULL;""");
+        }
+
         await dbContext.Database.ExecuteSqlRawAsync(
             """
             CREATE UNIQUE INDEX IF NOT EXISTS "IX_AppUsers_Email" ON "AppUsers" ("Email");
             CREATE INDEX IF NOT EXISTS "IX_AppUsers_EntraObjectId" ON "AppUsers" ("EntraObjectId");
+            CREATE INDEX IF NOT EXISTS "IX_AppUsers_BrowserAlertsTokenHash" ON "AppUsers" ("BrowserAlertsTokenHash");
             """);
 
         await dbContext.Database.ExecuteSqlRawAsync(
@@ -278,10 +305,50 @@ internal static class DevelopmentSchemaUpdater
 
         await dbContext.Database.ExecuteSqlRawAsync(
             """
+            IF COL_LENGTH('AppUsers', 'BrowserAlertsTokenHash') IS NULL
+                ALTER TABLE AppUsers ADD BrowserAlertsTokenHash nvarchar(64) NULL;
+            """);
+
+        await dbContext.Database.ExecuteSqlRawAsync(
+            """
+            IF COL_LENGTH('AppUsers', 'BrowserAlertsTokenCreatedAt') IS NULL
+                ALTER TABLE AppUsers ADD BrowserAlertsTokenCreatedAt datetimeoffset NULL;
+            """);
+
+        await dbContext.Database.ExecuteSqlRawAsync(
+            """
             IF NOT EXISTS (
                 SELECT 1 FROM sys.indexes
                 WHERE name = 'IX_AppUsers_EntraObjectId' AND object_id = OBJECT_ID('AppUsers'))
                 CREATE INDEX IX_AppUsers_EntraObjectId ON AppUsers (EntraObjectId);
+            """);
+
+        await dbContext.Database.ExecuteSqlRawAsync(
+            """
+            IF NOT EXISTS (
+                SELECT 1 FROM sys.indexes
+                WHERE name = 'IX_AppUsers_BrowserAlertsTokenHash' AND object_id = OBJECT_ID('AppUsers'))
+                CREATE INDEX IX_AppUsers_BrowserAlertsTokenHash ON AppUsers (BrowserAlertsTokenHash);
+            """);
+    }
+
+    public static async Task ApplySqlServerPrototypeOptionsUpdatesAsync(this PrototypeManagerDbContext dbContext)
+    {
+        if (!dbContext.Database.IsSqlServer())
+        {
+            return;
+        }
+
+        await dbContext.Database.ExecuteSqlRawAsync(
+            """
+            IF COL_LENGTH('Prototypes', 'Branding') IS NULL
+                ALTER TABLE Prototypes ADD Branding nvarchar(32) NOT NULL CONSTRAINT DF_Prototypes_Branding DEFAULT 'GOV.UK';
+            """);
+
+        await dbContext.Database.ExecuteSqlRawAsync(
+            """
+            IF COL_LENGTH('Prototypes', 'ScaffoldPages') IS NULL
+                ALTER TABLE Prototypes ADD ScaffoldPages nvarchar(200) NOT NULL CONSTRAINT DF_Prototypes_ScaffoldPages DEFAULT '';
             """);
     }
 

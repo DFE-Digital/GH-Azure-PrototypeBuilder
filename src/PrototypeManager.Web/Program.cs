@@ -128,6 +128,17 @@ app.UseGovUkFrontend();
 
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapHealthChecks("/health/ready").AllowAnonymous();
+app.MapGet("/api/browser-alerts", async (
+        string? token,
+        PrototypeManager.Application.IBrowserAlertsService browserAlertsService,
+        CancellationToken cancellationToken) =>
+    {
+        var feed = await browserAlertsService.GetAlertsForTokenAsync(token ?? string.Empty, cancellationToken);
+        return feed is null
+            ? Results.Unauthorized()
+            : Results.Json(feed);
+    })
+    .AllowAnonymous();
 app.MapStaticAssets();
 app.MapRazorPages()
     .RequireAuthorization()

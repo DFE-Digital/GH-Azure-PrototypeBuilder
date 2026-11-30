@@ -29,4 +29,16 @@ public sealed class PrototypeAppSettingCatalogTests
     {
         PrototypeAppSettingCatalog.ValidateUserKey("demo_example");
     }
+
+    [Fact]
+    public void ApplicationInsightsKeys_AreProtectedSystemManagedSettings()
+    {
+        Assert.True(PrototypeAppSettingCatalog.IsSystemManaged(
+            PrototypeAppSettingCatalog.ApplicationInsightsConnectionStringKey));
+        Assert.False(PrototypeAppSettingCatalog.IsSystemManaged(
+            PrototypeAppSettingCatalog.ApplicationInsightsAgentExtensionKey));
+        Assert.True(PrototypeAppSettingCatalog.IsProtectedAzureKey("APPLICATIONINSIGHTS_CONNECTION_STRING"));
+        Assert.True(PrototypeAppSettingCatalog.IsProtectedAzureKey("ApplicationInsightsAgent_EXTENSION_VERSION"));
+        Assert.True(PrototypeAppSettingCatalog.IsProtectedAzureKey("APPINSIGHTS_INSTRUMENTATIONKEY"));
+    }
 }

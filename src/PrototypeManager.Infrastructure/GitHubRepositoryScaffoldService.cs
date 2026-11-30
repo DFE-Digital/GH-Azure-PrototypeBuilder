@@ -100,7 +100,7 @@ internal sealed class GitHubRepositoryScaffoldService(
             owner,
             repository);
 
-        await ScaffoldPrototypeKitAsync(owner, repository, cancellationToken);
+        await ScaffoldPrototypeKitAsync(prototype, owner, repository, cancellationToken);
 
         await ProvisioningTaskRecorder.RecordCompletedAsync(
             auditService,
@@ -125,15 +125,23 @@ internal sealed class GitHubRepositoryScaffoldService(
     }
 
     private async Task ScaffoldPrototypeKitAsync(
+        Prototype prototype,
         string owner,
         string repository,
         CancellationToken cancellationToken)
     {
         var options = Options;
-        var files = await PrototypeKitTarballScaffold.LoadStarterFilesAsync(
+        var starterFiles = await PrototypeKitTarballScaffold.LoadStarterFilesAsync(
             options.PrototypeKitVersion,
             logger,
             cancellationToken);
+        var files = new Dictionary<string, byte[]>(starterFiles, StringComparer.Ordinal);
+
+        PrototypeJourneyScaffold.ApplyOptions(
+            files,
+            prototype.Name,
+            prototype.Branding,
+            PrototypeScaffoldPages.Parse(prototype.ScaffoldPages));
 
         var branch = string.IsNullOrWhiteSpace(options.WorkflowBranch)
             ? "main"

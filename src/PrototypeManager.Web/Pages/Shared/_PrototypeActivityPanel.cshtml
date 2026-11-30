@@ -60,9 +60,12 @@
                     <article class="activity-feed__content">
                         <div class="activity-feed__header">
                             <h3 class="activity-feed__title">@item.Action</h3>
-                            <span class="@DetailsModel.GetActivityStatusBadgeClass(item.Status)">
-                                @DetailsModel.GetActivityStatusLabel(item.Status)
-                            </span>
+                            @if (DetailsModel.HasActivityStatusBadge(item.Status))
+                            {
+                                <span class="@DetailsModel.GetActivityStatusBadgeClass(item.Status)">
+                                    @DetailsModel.GetActivityStatusLabel(item.Status)
+                                </span>
+                            }
                         </div>
 
                         <p class="activity-feed__meta">

@@ -1,6 +1,9 @@
 @{
     var path = Context.Request.Path.Value ?? string.Empty;
-    var createActive = path.StartsWith("/Prototypes/Create", StringComparison.OrdinalIgnoreCase);
+    var createActive =
+        path.Equals("/Prototypes/Create", StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWith("/Prototypes/CreateForm", StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWith("/Prototypes/Create/", StringComparison.OrdinalIgnoreCase);
     var hostActive = path.StartsWith("/Prototypes/New", StringComparison.OrdinalIgnoreCase);
 }
 

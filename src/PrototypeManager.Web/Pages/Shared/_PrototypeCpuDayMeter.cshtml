@@ -1,0 +1,38 @@
+@model PrototypeManager.Application.PrototypeAppServiceQuotaItem
+@{
+    var usedMinutes = Math.Max(0d, Model.CurrentValue);
+    var allowance = PrototypeAppServiceQuotaItem.FreeCpuDayMinutes;
+    var percent = Model.CpuDayPercentUsed;
+    var width = Math.Clamp(percent, 0d, 100d);
+    var compact = ViewData["MeterCompact"] as bool? == true;
+    var resetAt = Model.NextResetOn ?? DateTimeOffset.UtcNow.Date.AddDays(1);
+    string FormatMinutes(double value) =>
+        Math.Abs(value % 1) < 0.005
+            ? $"{(long)Math.Round(value)} (minutes)"
+            : $"{value:0.##} (minutes)";
+}
+
+<div class="prototype-quota-meter"
+     data-cpu-day-meter
+     data-reset-at="@resetAt.ToUniversalTime().ToString("O")"
+     role="img"
+     aria-label="@($"Daily CPU {usedMinutes:0.##} of {allowance} minutes, {percent:0.#} percent used")">
+    @if (!compact)
+    {
+        <div class="prototype-quota-meter__header">
+            <p class="prototype-quota-meter__label govuk-!-margin-bottom-0">CPU time (Day)</p>
+            <p class="prototype-quota-meter__value govuk-!-margin-bottom-0">
+                @FormatMinutes(usedMinutes) of @FormatMinutes(allowance)
+            </p>
+        </div>
+    }
+    <div class="prototype-quota-meter__track" aria-hidden="true">
+        <div class="prototype-quota-meter__fill @Model.CpuDayToneClass"
+             style="width: @(width.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%"></div>
+    </div>
+    <p class="prototype-quota-meter__meta govuk-!-margin-bottom-0">
+        @percent.ToString("0.#")% of daily allowance
+        <span aria-hidden="true"> · </span>
+        <span>Resets at midnight UTC in <time data-cpu-day-countdown datetime="@resetAt.ToUniversalTime().ToString("O")">@Model.ResetDisplay</time></span>
+    </p>
+</div>

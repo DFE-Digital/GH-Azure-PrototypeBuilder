@@ -276,6 +276,8 @@
             failedSummary.textContent = "Fix the issue if you can, then use Retry on the failed step above.";
         } else if (blockedReason) {
             failedSummary.textContent = blockedReason;
+        } else if (data.canAbandonSetup) {
+            failedSummary.textContent = "Review the failed task above. Retry if you can, or cancel setup to clean up Azure resources and start again.";
         } else {
             failedSummary.textContent = "Review the failed task above. Retry if you can, or delete this prototype and start again.";
         }

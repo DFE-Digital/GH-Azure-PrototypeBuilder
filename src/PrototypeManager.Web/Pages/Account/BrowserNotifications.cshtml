@@ -1,0 +1,126 @@
+@page
+@model PrototypeManager.Web.Pages.Account.BrowserNotificationsModel
+@{
+    ViewData["Title"] = "Browser notifications";
+}
+
+<div class="dfe-c-fe-shell">
+    <header class="dfe-c-fe-page-header">
+        <div class="dfe-c-fe-page-header__intro">
+            <h1 class="dfe-c-fe-title">Browser notifications</h1>
+            <p class="govuk-body govuk-!-margin-bottom-0">
+                Get Chrome or Edge notifications when a deployment finishes or fails, even if Prototype Manager is not open.
+            </p>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
+    {
+        <govuk-notification-banner>
+            <govuk-notification-banner-title>Update</govuk-notification-banner-title>
+            <p class="govuk-notification-banner__heading">@Model.StatusMessage</p>
+        </govuk-notification-banner>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Model.CreatedToken))
+    {
+        <section class="dfe-c-fe-panel govuk-!-margin-bottom-6">
+            <h2 class="govuk-heading-m">Your new token</h2>
+            <p class="govuk-body">Copy this token into the extension options. It will not be shown again.</p>
+            <div class="dfe-c-fe-code-row">
+                <code class="dfe-c-fe-code-row__command" id="browser-alerts-token">@Model.CreatedToken</code>
+                <button type="button"
+                        class="govuk-button govuk-button--secondary govuk-!-margin-bottom-0 dfe-c-fe-code-row__copy"
+                        data-copy-text="@Model.CreatedToken">
+                    Copy
+                </button>
+            </div>
+        </section>
+    }
+
+    <section class="dfe-c-fe-panel govuk-!-margin-bottom-6">
+        <h2 class="govuk-heading-m">1. Create an alerts token</h2>
+        <p class="govuk-body">
+            The Chrome/Edge extension uses a personal token to read deployment alerts for prototypes you can access.
+        </p>
+        @if (Model.TokenStatus.HasToken)
+        {
+            <p class="govuk-body">
+                A token is already active
+                @if (Model.TokenStatus.CreatedAt is not null)
+                {
+                    <text>(created @Model.TokenStatus.CreatedAt.Value.ToString("dd MMM yyyy HH:mm") UTC)</text>
+                }
+                .
+                Creating a new one revokes the previous token.
+            </p>
+        }
+
+        <div class="govuk-button-group">
+            <form method="post" asp-page-handler="CreateToken">
+                <govuk-button>@(Model.TokenStatus.HasToken ? "Create new token" : "Create token")</govuk-button>
+            </form>
+            @if (Model.TokenStatus.HasToken)
+            {
+                <form method="post" asp-page-handler="RevokeToken">
+                    <govuk-button class="govuk-button--warning">Revoke token</govuk-button>
+                </form>
+            }
+        </div>
+    </section>
+
+    <section class="dfe-c-fe-panel govuk-!-margin-bottom-6">
+        <h2 class="govuk-heading-m">2. Install the Chrome or Edge extension</h2>
+        <ol class="govuk-list govuk-list--number">
+            <li>
+                Open the extension folder in this repo:
+                <code>extensions/prototype-manager-alerts</code>
+            </li>
+            <li>
+                In Chrome open <code>chrome://extensions</code>, or in Edge open <code>edge://extensions</code>
+            </li>
+            <li>Turn on <strong>Developer mode</strong></li>
+            <li>Choose <strong>Load unpacked</strong> and select the extension folder</li>
+            <li>
+                Open the extension options and set:
+                <ul class="govuk-list govuk-list--bullet">
+                    <li>Prototype Manager URL: <code>@Model.BaseUrl</code></li>
+                    <li>Alerts token: the token from step 1</li>
+                </ul>
+            </li>
+        </ol>
+        <p class="govuk-body govuk-!-margin-bottom-0">
+            The extension checks about every minute and notifies you for completed or failed provisioning and deployment jobs.
+        </p>
+    </section>
+
+    <section class="dfe-c-fe-panel">
+        <h2 class="govuk-heading-m">API used by the extension</h2>
+        <p class="govuk-body">
+            <code>GET @Model.AlertsApiUrl?token=…</code>
+        </p>
+        <p class="govuk-body govuk-!-margin-bottom-0">
+            Returns recent alerts for prototypes you can access. Keep the token private — anyone with it can read those alerts.
+        </p>
+    </section>
+</div>
+
+@section Scripts {
+    <script>
+        document.querySelectorAll("[data-copy-text]").forEach((button) => {
+            button.addEventListener("click", async () => {
+                const text = button.getAttribute("data-copy-text") || "";
+                const original = button.textContent;
+                try {
+                    await navigator.clipboard.writeText(text);
+                    button.textContent = "Copied";
+                } catch {
+                    button.textContent = "Copy failed";
+                }
+                window.setTimeout(() => {
+                    button.textContent = original;
+                }, 1600);
+            });
+        });
+    </script>
+}

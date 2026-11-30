@@ -76,6 +76,16 @@ internal sealed partial class CostControlPolicy(IOptions<CostControlOptions> opt
             throw new ValidationException("You must confirm the prototype declaration before continuing.");
         }
 
+        if (!PrototypeBranding.IsValid(request.Branding))
+        {
+            throw new ValidationException("Select GOV.UK, DfE, or Combined branding.");
+        }
+
+        if (request.ScaffoldPages.Any(page => !PrototypeScaffoldPages.IsValid(page)))
+        {
+            throw new ValidationException("Select only supported prototype pages.");
+        }
+
         if (request.PrototypePassword.Length < PrototypePasswordRules.MinimumLength)
         {
             throw new ValidationException($"Prototype password must be at least {PrototypePasswordRules.MinimumLength} characters.");
@@ -274,6 +284,10 @@ internal sealed class DeploymentWorkflowGenerator : IDeploymentWorkflowGenerator
         builder.AppendLine("  push:");
         builder.AppendLine("    branches: [ main ]");
         builder.AppendLine("  workflow_dispatch:");
+        builder.AppendLine();
+        builder.AppendLine("concurrency:");
+        builder.AppendLine("  group: deploy-prototype-${{ github.ref }}");
+        builder.AppendLine("  cancel-in-progress: true");
         builder.AppendLine();
         builder.AppendLine("permissions:");
 

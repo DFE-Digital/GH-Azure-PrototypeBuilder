@@ -4,12 +4,15 @@ This directory contains the locked-down Azure infrastructure template for Protot
 
 ## What it creates
 
-- Linux App Service plan
-- Node.js Web App
-- Required app settings
-- HTTPS-only hosting
-- FTPS disabled
+In the **prototype resource group** (plan is usually a shared Free pool plan passed in by ID):
+
+- Linux Node.js Web App (HTTPS-only, FTPS disabled)
+- Log Analytics workspace (`s186d01-pt-law-…`, derived from the web app name)
+- Workspace-based Application Insights (`s186d01-pt-ai-…`)
+- Required app settings, including `APPLICATIONINSIGHTS_CONNECTION_STRING`
 - Required tags
+
+The App Service Application Insights agent extension is **not** enabled (Node kits use a browser SDK from the scaffold instead).
 
 ## Compile to ARM JSON
 
@@ -31,14 +34,15 @@ bicep build infra/prototype-hosting/main.bicep --outfile infra/compiled/prototyp
 ## Parameters
 
 - `location`
-- `appServicePlanName`
+- `appServicePlanId` — resource ID of the shared Free pool plan (or dedicated escalation plan)
 - `webAppName`
-- `nodeRuntime`
+- `nodeRuntime` (default `NODE|24-lts`)
 - `prototypePassword`
 - `tags`
 
 ## Cost controls
 
-- App Service plan is fixed to `F1`
+- Free-tier apps attach to the shared F1 plan pool managed by Prototype Manager
 - runtime defaults to `NODE|24-lts`
 - resource tags are required for every deployment
+- Log Analytics retention defaults to 30 days

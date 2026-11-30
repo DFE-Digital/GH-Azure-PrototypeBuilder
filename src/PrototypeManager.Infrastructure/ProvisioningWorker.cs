@@ -16,6 +16,8 @@ internal sealed class ProvisioningWorker(
 {
     private static readonly TimeSpan IdleDelay = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan TemporarySkuInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan SetupJobTimeout = TimeSpan.FromMinutes(25);
+    private static readonly TimeSpan StaleRunningJobAge = TimeSpan.FromMinutes(30);
 
     private readonly GitHubOptions _githubOptions = githubOptions.Value;
     private DateTimeOffset _nextTemporarySkuCheck = DateTimeOffset.MinValue;
@@ -78,6 +80,8 @@ internal sealed class ProvisioningWorker(
         var githubRepositoryScaffoldService = scope.ServiceProvider.GetRequiredService<IGitHubRepositoryScaffoldService>();
         var prototypeReadyNotifier = scope.ServiceProvider.GetRequiredService<IPrototypeReadyNotifier>();
 
+        await ReclaimStaleRunningJobsAsync(dbContext, auditService, cancellationToken);
+
         var hasQueuedJobs = await dbContext.ProvisioningJobs
             .AsNoTracking()
             .AnyAsync(x => x.Status == ProvisioningJobStatus.Queued, cancellationToken);
@@ -120,15 +124,57 @@ internal sealed class ProvisioningWorker(
 
         try
         {
-            var successDetails = await ExecuteJobAsync(
-                job,
-                provisioner,
-                githubDeploymentService,
-                githubRepositoryScaffoldService,
-                appSettingsService,
-                secretStore,
-                dbContext,
-                cancellationToken);
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (IsSetupJob(job.Type))
+            {
+                timeoutCts.CancelAfter(SetupJobTimeout);
+            }
+
+            string? successDetails;
+            try
+            {
+                successDetails = await ExecuteJobAsync(
+                    job,
+                    provisioner,
+                    githubDeploymentService,
+                    githubRepositoryScaffoldService,
+                    appSettingsService,
+                    secretStore,
+                    dbContext,
+                    timeoutCts.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && IsSetupJob(job.Type))
+            {
+                throw new TimeoutException(
+                    $"Setup job {job.Type} timed out after {(int)SetupJobTimeout.TotalMinutes} minutes. Cancel setup to clean up, or retry.");
+            }
+
+            // User may have abandoned setup while this job was still running.
+            await dbContext.Entry(job).ReloadAsync(cancellationToken);
+            if (job.Status == ProvisioningJobStatus.Cancelled)
+            {
+                logger.LogWarning(
+                    "Provisioning job {JobId} ({JobType}) finished work but was cancelled; discarding success and leaving cleanup to Delete.",
+                    job.Id,
+                    job.Type);
+
+                if (job.Type is ProvisioningJobType.Create or ProvisioningJobType.Retry)
+                {
+                    // Create may have marked the prototype Live in memory — undo that.
+                    if (prototype.Status == PrototypeStatus.Live)
+                    {
+                        prototype.Status = PrototypeStatus.Deleting;
+                    }
+                }
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await auditService.RecordAsync(
+                    job.PrototypeId,
+                    "system",
+                    $"{job.Type} cancelled",
+                    "Job work completed after the user abandoned setup; success was discarded.");
+                return true;
+            }
 
             job.Status = ProvisioningJobStatus.Succeeded;
             job.CompletedAt = DateTimeOffset.UtcNow;
@@ -152,7 +198,21 @@ internal sealed class ProvisioningWorker(
                     prototype,
                     cancellationToken);
 
-                await QueueGitHubDeploymentIfNeededAsync(dbContext, auditService, prototype, cancellationToken);
+                var queuedGitHubDeployment = await QueueGitHubDeploymentIfNeededAsync(
+                    dbContext,
+                    auditService,
+                    prototype,
+                    cancellationToken);
+
+                if (!queuedGitHubDeployment)
+                {
+                    await RecordSetupCompletedIfNeededAsync(
+                        dbContext,
+                        auditService,
+                        prototype,
+                        job.CompletedAt!.Value,
+                        cancellationToken);
+                }
             }
             else if (job.Type == ProvisioningJobType.ScaffoldGitHubRepository)
             {
@@ -166,6 +226,12 @@ internal sealed class ProvisioningWorker(
             else if (job.Type is ProvisioningJobType.ConfigureGitHubDeployment)
             {
                 await RemovePrototypeSecretsAsync(dbContext, secretStore, prototype.Id, cancellationToken);
+                await RecordSetupCompletedIfNeededAsync(
+                    dbContext,
+                    auditService,
+                    prototype,
+                    job.CompletedAt!.Value,
+                    cancellationToken);
             }
             else if (job.Type == ProvisioningJobType.UpdatePassword &&
                      !string.IsNullOrWhiteSpace(job.SecretReference))
@@ -233,10 +299,64 @@ internal sealed class ProvisioningWorker(
             or ProvisioningJobType.Retry
             or ProvisioningJobType.ScaffoldGitHubRepository;
 
+    private static bool IsSetupJob(ProvisioningJobType jobType) =>
+        jobType is ProvisioningJobType.Create
+            or ProvisioningJobType.Retry
+            or ProvisioningJobType.ScaffoldGitHubRepository
+            or ProvisioningJobType.ConfigureGitHubDeployment;
+
+    private static async Task ReclaimStaleRunningJobsAsync(
+        PrototypeManagerDbContext dbContext,
+        IAuditService auditService,
+        CancellationToken cancellationToken)
+    {
+        var staleBefore = DateTimeOffset.UtcNow.Subtract(StaleRunningJobAge);
+        // Filter StartedAt in memory: SQLite + string-converted enums cannot translate
+        // nullable DateTimeOffset comparisons together with Status in one expression.
+        var runningJobs = await dbContext.ProvisioningJobs
+            .Where(job => job.Status == ProvisioningJobStatus.Running)
+            .ToListAsync(cancellationToken);
+        var staleJobs = runningJobs
+            .Where(job => job.StartedAt is { } startedAt && startedAt < staleBefore)
+            .ToList();
+
+        if (staleJobs.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var staleJob in staleJobs)
+        {
+            staleJob.Status = ProvisioningJobStatus.Failed;
+            staleJob.CompletedAt = DateTimeOffset.UtcNow;
+            staleJob.ErrorMessage =
+                $"Marked failed because the job stayed Running longer than {(int)StaleRunningJobAge.TotalMinutes} minutes.";
+            await auditService.RecordAsync(
+                staleJob.PrototypeId,
+                "system",
+                $"{staleJob.Type} timed out",
+                staleJob.ErrorMessage);
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
     private static ProvisioningJob? SelectNextJob(IReadOnlyList<ProvisioningJob> queuedJobs)
     {
+        // Prefer Delete jobs so abandoned setups can tidy up even while other work is queued.
+        var deleteJob = queuedJobs
+            .Where(job => job.Type == ProvisioningJobType.Delete)
+            .OrderBy(job => job.CreatedAt)
+            .FirstOrDefault();
+        if (deleteJob is not null)
+        {
+            return deleteJob;
+        }
+
         var runnableJobs = queuedJobs
-            .Where(job => !IsBlockedByPendingScaffold(job, queuedJobs))
+            .Where(job =>
+                job.Prototype?.Status is not (PrototypeStatus.Deleting or PrototypeStatus.Deleted) &&
+                !IsBlockedByPendingScaffold(job, queuedJobs))
             .OrderBy(job => job.CreatedAt)
             .ToList();
 
@@ -294,7 +414,7 @@ internal sealed class ProvisioningWorker(
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task QueueGitHubDeploymentIfNeededAsync(
+    private async Task<bool> QueueGitHubDeploymentIfNeededAsync(
         PrototypeManagerDbContext dbContext,
         IAuditService auditService,
         Prototype prototype,
@@ -302,7 +422,7 @@ internal sealed class ProvisioningWorker(
     {
         if (!_githubOptions.AutoConfigureDeployment || prototype.Status != PrototypeStatus.Live)
         {
-            return;
+            return false;
         }
 
         var alreadyConfigured = await dbContext.ProvisioningJobs.AnyAsync(
@@ -315,7 +435,7 @@ internal sealed class ProvisioningWorker(
 
         if (alreadyConfigured)
         {
-            return;
+            return false;
         }
 
         dbContext.ProvisioningJobs.Add(new ProvisioningJob
@@ -335,6 +455,34 @@ internal sealed class ProvisioningWorker(
             prototype.Id,
             prototype.Slug,
             "Queued GitHub deployment configuration.");
+
+        return true;
+    }
+
+    private static async Task RecordSetupCompletedIfNeededAsync(
+        PrototypeManagerDbContext dbContext,
+        IAuditService auditService,
+        Prototype prototype,
+        DateTimeOffset completedAt,
+        CancellationToken cancellationToken)
+    {
+        var alreadyRecorded = await dbContext.AuditEvents.AsNoTracking().AnyAsync(
+            audit =>
+                audit.PrototypeId == prototype.Id &&
+                audit.Action == ProvisioningTasks.SetupCompletedAction,
+            cancellationToken);
+
+        if (alreadyRecorded)
+        {
+            return;
+        }
+
+        var durationSeconds = Math.Max(0, (int)(completedAt - prototype.CreatedAt).TotalSeconds);
+        await auditService.RecordAsync(
+            prototype.Id,
+            "system",
+            ProvisioningTasks.SetupCompletedAction,
+            $"durationSeconds={durationSeconds}");
     }
 
     private static async Task<string?> ExecuteJobAsync(
@@ -381,9 +529,15 @@ internal sealed class ProvisioningWorker(
                 // Safety: never auto-delete GitHub repositories. Azure hosting is removed,
                 // the manager entry is marked deleted, and scaffolded repos stay in GitHub
                 // for manual cleanup via Admin → GitHub cleanup.
-                await provisioner.DeletePrototypeAsync(prototype, cancellationToken);
+                await provisioner.DeletePrototypeAsync(
+                    prototype,
+                    cancellationToken,
+                    forceAzureCleanup: job.ForceAzureCleanup);
                 await RemovePrototypeSecretsAsync(dbContext, secretStore, prototype.Id, cancellationToken);
                 prototype.Status = PrototypeStatus.Deleted;
+                prototype.AzureResourceGroupName = string.Empty;
+                prototype.AzureAppServicePlanName = string.Empty;
+                prototype.AzureWebAppName = string.Empty;
                 prototype.PrototypeUrl = string.Empty;
                 prototype.GitHubRepositoryUrl = string.Empty;
                 return prototype.RequiresRepositoryScaffold

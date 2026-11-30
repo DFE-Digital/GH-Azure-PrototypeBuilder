@@ -151,15 +151,6 @@
                         <span class="dfe-c-fe-app-row__name">@prototype.Name</span>
                         <span class="dfe-c-fe-app-row__meta">
                             @(prototype.BusinessArea?.Name ?? "No business area")
-                            @{
-                                var repositoryName = PrototypeGitHubRepositoryUrls.TryGetRepositoryName(prototype.GitHubRepositoryUrl);
-                                var repositoryUrl = PrototypeGitHubRepositoryUrls.Normalize(prototype.GitHubRepositoryUrl);
-                            }
-                            @if (!string.IsNullOrWhiteSpace(repositoryName) && !string.IsNullOrWhiteSpace(repositoryUrl))
-                            {
-                                <span class="dfe-c-fe-app-row__meta-sep" aria-hidden="true"> · </span>
-                                <a class="govuk-link" href="@repositoryUrl" target="_blank" rel="noopener noreferrer">@repositoryName</a>
-                            }
                         </span>
                     </span>
                 </div>
@@ -172,6 +163,58 @@
                        asp-route-id="@prototype.Id">
                         Manage<span class="govuk-visually-hidden"> @prototype.Name</span>
                     </a>
+                </div>
+                <div class="dfe-c-fe-app-row__github">
+                    @{
+                        var repositoryUrl = PrototypeGitHubRepositoryUrls.Normalize(prototype.GitHubRepositoryUrl);
+                        var cloneUrl = PrototypeGitHubRepositoryUrls.TryGetCloneHttpsUrl(prototype.GitHubRepositoryUrl);
+                        var githubMenuId = $"prototype-github-menu-{prototype.Id:N}";
+                    }
+                    @if (!string.IsNullOrWhiteSpace(repositoryUrl) && !string.IsNullOrWhiteSpace(cloneUrl))
+                    {
+                        <div class="dfe-c-fe-button-menu">
+                            <button type="button"
+                                    class="govuk-button govuk-button--secondary dfe-c-fe-app-row__action dfe-c-fe-button-menu__toggle"
+                                    aria-expanded="false"
+                                    aria-haspopup="true"
+                                    aria-controls="@githubMenuId"
+                                    data-button-menu-toggle>
+                                GitHub<span class="govuk-visually-hidden"> for @prototype.Name</span>
+                            </button>
+                            <ul class="dfe-c-fe-button-menu__list"
+                                id="@githubMenuId"
+                                role="menu"
+                                hidden>
+                                <li role="none">
+                                    <a class="dfe-c-fe-button-menu__item"
+                                       role="menuitem"
+                                       href="@repositoryUrl"
+                                       target="_blank"
+                                       rel="noopener noreferrer">
+                                        Open on GitHub
+                                    </a>
+                                </li>
+                                <li role="none">
+                                    <button type="button"
+                                            class="dfe-c-fe-button-menu__item"
+                                            role="menuitem"
+                                            data-copy-text="@cloneUrl"
+                                            data-copy-label="Copy repo URL (clone)">
+                                        Copy repo URL (clone)
+                                    </button>
+                                </li>
+                            </ul>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button"
+                                class="govuk-button govuk-button--secondary dfe-c-fe-app-row__action"
+                                disabled
+                                aria-disabled="true">
+                            GitHub<span class="govuk-visually-hidden"> for @prototype.Name (not available)</span>
+                        </button>
+                    }
                 </div>
                 <div class="dfe-c-fe-app-row__open-col">
                     @if (!string.IsNullOrWhiteSpace(prototype.PrototypeUrl))

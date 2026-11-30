@@ -8,13 +8,15 @@ Use **Bicep** for Azure infrastructure. Do not use Terraform.
 
 Create a secure internal web app that lets a user:
 
-* create a new prototype hosting environment
-* connect it to a GitHub repository
-* provision the approved Azure resources
+* create a new prototype hosting environment (scaffold a new GitHub repo or link an existing one)
+* connect it to a GitHub repository and configure automated deployment
+* provision the approved Azure resources (shared Free App Service plan pool)
 * apply cost and safety controls
-* see the live prototype URL
-* manage owner, deputy owner and expiry date
+* see the live prototype URL and Free plan quota usage
+* view Application Insights usage for the prototype
+* manage owner, deputy owner, contacts and expiry date
 * change the prototype password
+* cancel stuck setup and clean up Azure resources created for that attempt
 * archive or delete the prototype
 
 The app must prevent accidental Azure costs by only allowing approved resource types, approved regions, approved SKUs and required tags.
@@ -25,7 +27,7 @@ Use:
 
 * ASP.NET Core 10
 * C#
-* Razor Pages or MVC this 
+* Razor Pages or MVC  
 * Entity Framework Core
 * SQLite for local development
 * SQL Server-compatible provider via connection string for hosted environments
@@ -87,10 +89,13 @@ User
 
 Admin
 - can view all prototypes
-- can approve exceptions
+- can approve exceptions / temporary SKU escalations
 - can delete any prototype
 - can retry failed provisioning jobs
+- can cancel stuck setup and clean up
 - can see expired prototypes
+- can view Metrics and Performance (Application Insights fleet)
+- can manage business area access, admins, dependency health, and GitHub cleanup
 
 Support
 - can view all prototypes
@@ -132,19 +137,25 @@ When the form is submitted:
 The background worker should then:
 
 1. change prototype status to `Provisioning`
-2. create the Azure resource group
-3. deploy the Bicep template
-4. store the generated Azure resource names
-5. set the prototype URL
+2. when scaffolding: create the GitHub repository and push the kit, then queue hosting create
+3. allocate a shared Free App Service plan from the pool
+4. create the Azure resource group and deploy the compiled ARM template (web app, Log Analytics, Application Insights)
+5. store the generated Azure resource names and set the prototype URL
 6. change prototype status to `Live`
-7. create an audit event
+7. optionally queue GitHub deployment configuration (publish profile secret, workflow, initial deploy)
+8. create audit events for each completed provisioning task
+
+Show progress on a dedicated **Setup** page that polls for task status.
 
 If provisioning fails:
 
 1. set prototype status to `Failed`
 2. store the error message
 3. create an audit event
-4. allow Admin or Support to retry
+4. allow the owner, Admin or Support to retry the failed step
+5. allow the owner or Admin to **Cancel setup and clean up** (cancel in-flight jobs, force-delete Azure resources for that attempt, leave GitHub for manual cleanup)
+
+Setup jobs time out after a bounded period; stale Running jobs are reclaimed so cleanup can proceed.
 
 ### View prototypes
 
@@ -167,41 +178,66 @@ Each row should show:
 
 ### Manage a prototype
 
-On the prototype details page, show:
+On the prototype details page, use sections:
 
-* prototype name
-* team
-* owner
-* deputy owner
+* **Overview** — status, business area, live URL, password (when allowed), start/stop when live; sidebar shows Free plan quotas and people with access
+* **Access** — owner, deputy owner, and contacts
+* **Deploy** — recent commits, GitHub Actions deploy runs, configure/retry deployment, rollback
+* **Activity** — audit and job history
+* **Insights** — Free plan App Service quotas (full table) plus Application Insights usage for the last 7 days (users, sessions, page views, browsers, top pages, failed requests)
+* **Settings** — config vars, archive, delete, retry
+
+Also show:
+
+* prototype name, team / business area
 * GitHub repository
-* Azure resource group
-* Azure web app name
-* live URL
-* status
-* expiry date
-* deployment history
-* audit history
+* Azure resource group, web app name, SKU
+* live URL, status, expiry date
 
 Allow the owner, Admin or Support to:
 
-* change owner
-* change deputy owner
+* change owner, deputy owner and contacts
 * extend expiry date
 * change password
-* retry provisioning if failed
+* retry provisioning / scaffold / GitHub deploy if failed
+* cancel stuck setup and clean up (from the Setup page)
 * archive prototype
-* delete prototype
+* delete prototype (Azure hosting removed; GitHub repos left for Admin cleanup)
+
+### Free plan quotas
+
+For live Free/Shared apps, read Azure Web App usages and show the same counters as the Azure portal Quotas blade:
+
+* CPU time (Day) — minutes
+* CPU time (Short) — minutes
+* Memory — MiB
+* Data out — MiB
+* Failed app starts — count
+
+Normalise ARM units (milliseconds/seconds/bytes) to portal display units. Show a compact summary on Overview and the full table on Insights.
+
+### Application Insights and Admin Performance
+
+New Azure-mode prototypes provision a Log Analytics workspace and workspace-based Application Insights in the **same** resource group as the web app, and set `APPLICATIONINSIGHTS_CONNECTION_STRING`. Kit scaffolds load a browser SDK that reads the connection string at runtime (not committed to Git). The App Service Application Insights agent extension is not enabled for Node kits.
+
+* Prototype **Insights** — per-prototype usage (7 days)
+* Admin **Performance** — same metrics with a prototype picker and fleet summary
+
+Prototype Manager needs **Monitoring Reader** (or equivalent) on the subscription or prototype resource groups. Prototypes created before monitoring was added are not backfilled.
 
 ### Delete a prototype
 
 Deleting a prototype should:
 
-1. ask for confirmation
+1. ask for confirmation (type the app name)
 2. mark status as `Deleting`
 3. create a deletion job
-4. delete the Azure resource group
+4. delete the Azure resource group when hosting was provisioned (or when force cleanup is set after abandon)
 5. mark the prototype as `Deleted`
-6. create an audit event
+6. leave GitHub repositories in place for manual / Admin cleanup
+7. create an audit event
+
+**Cancel setup and clean up** (Setup page) cancels queued/running setup jobs, sets `ForceAzureCleanup` on the delete job, and removes Azure resources even if Create never finished successfully.
 
 For local development, mock the delete operation.
 
@@ -269,6 +305,8 @@ DateTimeOffset? StartedAt
 DateTimeOffset? CompletedAt
 int AttemptCount
 string? ErrorMessage
+string SecretReference
+bool ForceAzureCleanup
 ```
 
 Job types:
@@ -278,6 +316,9 @@ Create
 UpdatePassword
 Delete
 Retry
+ConfigureGitHubDeployment
+UpdateAppSettings
+ScaffoldGitHubRepository
 ```
 
 Job statuses:
@@ -287,6 +328,7 @@ Queued
 Running
 Succeeded
 Failed
+Cancelled
 ```
 
 ### AuditEvent
@@ -425,18 +467,26 @@ Rules:
 * trim to Azure-safe lengths
 * add a short unique suffix
 
-Use these patterns:
+Use the approved DfE-style prefix and patterns (implemented as `s186d01-pt-…`):
 
 ```text
 Resource group:
-rg-proto-{teamSlug}-{prototypeSlug}-{suffix}
+s186d01-pt-rg-{prototypeSlug}
 
-App Service plan:
-asp-proto-{teamSlug}-{prototypeSlug}-f1
+Shared Free App Service plan pool (separate plans RG):
+s186d01-pt-rg-plans / s186d01-pt-asp-free-01 … 10
 
 Web app:
-app-proto-{teamSlug}-{prototypeSlug}-{suffix}
+s186d01-pt-app-{prototypeSlug}
+
+Log Analytics:
+s186d01-pt-law-{prototypeSlug}
+
+Application Insights:
+s186d01-pt-ai-{prototypeSlug}
 ```
+
+Free apps attach to a shared F1 plan from the pool (up to 10 apps per plan, up to 10 plans per region). Temporary B1/B2 escalations use a dedicated plan in the prototype resource group, then return to the Free pool.
 
 ## Required Azure tags
 
@@ -459,33 +509,27 @@ costControl=free-tier
 
 Create `infra/prototype-hosting/main.bicep`.
 
-It must create:
+It must create in the **prototype resource group**:
 
-* Linux App Service plan
-* Node.js Web App
-* app settings
+* Linux Node.js Web App (attached to an existing shared Free plan via `appServicePlanId`)
+* Log Analytics workspace
+* Workspace-based Application Insights (avoids a separate `ai_*_managed` resource group that fails DfE naming policy)
+* app settings including `APPLICATIONINSIGHTS_CONNECTION_STRING`
 * HTTPS-only app
 * FTPS disabled
 * required tags
+
+Do **not** enable the App Service Application Insights agent extension on Node kits (browser SDK is used instead).
 
 Use parameters:
 
 ```bicep
 param location string
-param appServicePlanName string
+param appServicePlanId string
 param webAppName string
 param nodeRuntime string = 'NODE|24-lts'
 param prototypePassword string
 param tags object
-```
-
-The App Service plan must use:
-
-```bicep
-sku: {
-  name: 'F1'
-  tier: 'Free'
-}
 ```
 
 The Web App must set:
@@ -508,6 +552,7 @@ App settings must include:
 NODE_ENV=production
 PASSWORD={prototypePassword}
 SCM_DO_BUILD_DURING_DEPLOYMENT=true
+APPLICATIONINSIGHTS_CONNECTION_STRING={from App Insights}
 ```
 
 Include a README explaining how to compile the Bicep template to ARM JSON.
@@ -553,50 +598,58 @@ For the next iteration:
 
 ## GitHub integration
 
-For MVP, do not fully automate GitHub permissions.
+Use a GitHub App to:
 
-Instead, generate a deployment workflow file that users can copy into their repository.
-
-On the prototype details page, add a section called **Deployment workflow**.
-
-Show a generated `.github/workflows/deploy-prototype.yml` file.
+* create or validate repositories in allowed organisations
+* scaffold GOV.UK / DfE kit content when creating a new repo
+* assign configured collaborators
+* write the Azure publish profile as a repository secret
+* commit `.github/workflows/deploy-prototype.yml` to the default branch
+* trigger the initial deployment when configured
 
 The generated workflow must:
 
-* run on push to `main`
+* run on push to `main` and `workflow_dispatch`
+* use a concurrency group so only one deploy runs per branch (`cancel-in-progress: true`)
 * use Node.js 24
-* run `npm ci`
+* run `npm install` (kits may not have a lockfile yet)
 * run `npm test --if-present`
-* deploy to the Azure Web App
+* deploy to the Azure Web App with the publish profile secret
 
-For MVP, include a placeholder for authentication and explain that the organisation should configure GitHub OIDC.
+When configuring deploy for the first time: committing the workflow already triggers `on: push`. Only fall back to `workflow_dispatch` if no recent push-triggered run appears (avoids duplicate deploys racing on the same App Service).
 
-Add this generated workflow as a textarea with a copy button.
+The Deploy section on prototype details shows recent commits and Actions runs, and supports rollback to an earlier commit.
 
-Later, replace this with a GitHub App that creates a pull request automatically.
+Scaffolded GitHub repositories are **not** auto-deleted when a prototype is deleted; track them for Admin → GitHub cleanup.
 
 ## Pages and routes
 
 Create these pages.
 
 ```text
-GET  /                         Dashboard
+GET  /                         Home / getting started
 GET  /prototypes               List prototypes
-GET  /prototypes/new           Create prototype form
+GET  /prototypes/new           Create prototype form (scaffold or host existing)
 POST /prototypes/new           Submit create prototype
-GET  /prototypes/{id}          Prototype details
+GET  /prototypes/{id}          Prototype details (section=overview|access|deploy|activity|insights|settings)
+GET  /prototypes/setup         Setup progress (polls while provisioning)
+POST /prototypes/cancel-setup  Cancel stuck setup and clean up Azure
 POST /prototypes/{id}/extend   Extend expiry
 POST /prototypes/{id}/password Change password
 POST /prototypes/{id}/archive  Archive prototype
 POST /prototypes/{id}/delete   Delete prototype
-POST /prototypes/{id}/retry    Retry failed provisioning
+POST /prototypes/{id}/retry    Retry failed hosting provisioning
+POST /prototypes/retry-scaffold Retry failed GitHub scaffold
+POST /prototypes/configure-github Configure / retry GitHub Actions deploy
 GET  /admin                    Admin dashboard
+GET  /admin/metrics            Create/change journey metrics
+GET  /admin/performance        Application Insights fleet usage
 GET  /admin/exceptions         Exception requests
+GET  /admin/dependency-health  Azure + GitHub dependency checks
+GET  /admin/github-cleanup     Orphaned scaffolded repositories
 ```
 
-Use GOV.UK-style plain English content.
-
-Use simple HTML first. Do not spend time on complex styling. Make the app usable and accessible.
+Use DfE / GOV.UK-style plain English content and the existing frontend patterns in the app.
 
 ## Forms
 
@@ -709,79 +762,75 @@ This makes the dashboard useful during development.
 
 ## Acceptance criteria
 
-The MVP is complete when:
+The product is in a good state when:
 
 1. I can run the app locally.
 2. I can create a prototype in mock mode.
 3. The app creates a prototype record.
-4. The app queues a provisioning job.
+4. The app queues a provisioning job (scaffold and/or create).
 5. The background worker processes the job.
-6. The prototype moves from `Requested` to `Live`.
+6. The prototype moves from `Requested`/`Queued` to `Live`.
 7. The app shows a fake Azure URL in mock mode.
-8. The dashboard lists my prototypes.
-9. I can view prototype details.
+8. The prototype list shows my visible prototypes.
+9. I can view prototype details including Overview, Access, Deploy, Activity, Insights and Settings.
 10. I can extend the expiry date.
 11. I can archive a prototype.
 12. I can delete a prototype in mock mode.
-13. Failed provisioning jobs are visible.
-14. Admins can retry failed jobs.
-15. Audit events are recorded.
-16. The Bicep template exists.
-17. The Bicep template uses Free F1.
-18. The Bicep template sets Node.js runtime.
-19. The Bicep template sets `NODE_ENV=production`.
-20. The Bicep template sets the prototype password as an app setting.
-21. The Bicep template applies required tags.
-22. The app has a clear interface boundary between mock provisioning and real Azure provisioning.
-23. The app does not require direct user access to Azure.
-24. The app does not allow users to create paid Azure resources.
-25. The app includes a generated GitHub Actions workflow on the prototype details page.
+13. Failed provisioning jobs are visible on Setup and Activity.
+14. Owners/admins can retry failed scaffold, hosting, or GitHub deploy steps.
+15. Owners/admins can cancel stuck setup and queue forced Azure cleanup.
+16. Audit events are recorded.
+17. The Bicep/ARM template exists and attaches the web app to a shared Free plan.
+18. The template provisions Log Analytics and Application Insights in the prototype resource group.
+19. The template sets Node.js runtime, `NODE_ENV=production`, password, and App Insights connection string.
+20. The template applies required tags.
+21. The app has a clear interface boundary between mock provisioning and real Azure provisioning.
+22. The app does not require direct user access to Azure.
+23. The app does not allow users to create paid Azure resources without an exception / temporary SKU flow.
+24. GitHub App integration can commit the deploy workflow and trigger Actions (with concurrency; no redundant dispatch when push already started).
+25. Insights shows Free plan quotas and Application Insights aggregates; Admin Performance shows fleet usage.
 
-## First implementation order
+## Implementation status
 
-Build in this order:
+Core MVP and subsequent iterations are largely in place, including:
 
-1. create the solution and projects
-2. add domain entities and enums
-3. add EF Core DbContext
-4. add create/list/detail pages
-5. add mock provisioning worker
-6. add audit events
-7. add archive/delete/retry actions
-8. add cost control validation
-9. add Bicep template
-10. add Azure provisioner interface
-11. add Azure provisioner implementation
-12. add generated GitHub Actions workflow
-13. add tests
-14. add README
+1. solution/projects, domain, EF Core, Razor Pages UI
+2. mock and Azure provisioning worker with scaffold → create → configure GitHub chain
+3. shared Free plan pool and temporary SKU escalations
+4. GitHub App scaffold, deploy configure, Actions runs UI, rollback
+5. Setup progress page with retry and cancel/cleanup
+6. Application Insights + Log Analytics in Bicep; Insights tab; Admin Performance
+7. Free plan quota display (Overview + Insights)
+8. tests and README covering run/config/deploy/security/cost/limitations
 
 ## README content
 
-Create a README with:
+Keep the README current with:
 
 * what the app does
-* how to run locally
-* how mock provisioning works
-* how Azure provisioning works
-* required configuration
+* how to run locally and run tests
+* how mock and Azure provisioning work
+* required configuration (no secrets in examples)
 * how to compile the Bicep template
+* Application Insights / Performance / Monitoring Reader
 * security notes
-* cost control notes
-* known MVP limitations
+* cost control notes (Free pool, escalations)
+* known limitations
 * next steps
 
-## MVP limitations to document
+## Known limitations to document
 
 Document these limitations:
 
-* GitHub workflow is generated but not automatically committed
-* Azure provisioning requires configured managed identity or local Azure credentials
+* Azure provisioning requires configured managed identity or local Azure credentials (`DefaultAzureCredential` / `az login`)
 * prototype password is passed during provisioning but Key Vault is not implemented yet
-* exception workflow is basic
-* email reminders are not implemented yet
+* exception / temporary higher-plan workflow is basic (B1/B2 escalations exist; review is email-based)
+* expiry reminder emails are not implemented yet (ready emails via Notify are)
 * Azure Policy is assumed to exist outside the app
-* no Heroku migration wizard yet
 * no custom domains
 * no databases for prototypes
-* no paid App Service plans in MVP
+* Application Insights in Prototype Manager is aggregate-only (no per-user journey / funnel UI yet)
+* prototypes created before App Insights provisioning are not backfilled
+* GitHub repositories created by scaffolding are not auto-deleted (Admin cleanup list)
+* truly hung Azure SDK calls may need process restart until the job timeout / reclaim path can take over
+* Monitoring Reader is required for Insights / Performance queries

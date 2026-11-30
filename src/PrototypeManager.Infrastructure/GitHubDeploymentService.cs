@@ -111,8 +111,8 @@ internal sealed class GitHubDeploymentService(
         if (GitHub.TriggerInitialDeployment)
         {
             // Committing the workflow to the default branch already triggers on: push.
-            // Also dispatch explicitly (with retries) in case the push run was skipped.
-            workflowRunUrl = await TriggerWorkflowAsync(
+            // Only fall back to workflow_dispatch when that push run does not appear.
+            workflowRunUrl = await EnsureInitialWorkflowRunAsync(
                 owner,
                 repository,
                 workflowBranch ?? GitHub.WorkflowBranch,
@@ -298,7 +298,102 @@ internal sealed class GitHubDeploymentService(
         return Convert.ToBase64String(encrypted);
     }
 
-    private async Task<string?> TriggerWorkflowAsync(
+    private async Task<string?> EnsureInitialWorkflowRunAsync(
+        string owner,
+        string repository,
+        string workflowBranch,
+        CancellationToken cancellationToken)
+    {
+        var actionsUrl = $"https://github.com/{owner}/{repository}/actions";
+
+        // Give the push-triggered run a moment to appear before dispatching a second one.
+        for (var attempt = 1; attempt <= 6; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var pushRunUrl = await FindRecentPushWorkflowRunUrlAsync(
+                owner,
+                repository,
+                workflowBranch,
+                cancellationToken);
+            if (!string.IsNullOrWhiteSpace(pushRunUrl))
+            {
+                logger.LogInformation(
+                    "Using push-triggered GitHub Actions run for {Owner}/{Repository}; skipping workflow_dispatch.",
+                    owner,
+                    repository);
+                return pushRunUrl;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(2 * attempt), cancellationToken);
+        }
+
+        logger.LogInformation(
+            "No push-triggered deploy run found for {Owner}/{Repository}; falling back to workflow_dispatch.",
+            owner,
+            repository);
+
+        return await TriggerWorkflowDispatchAsync(owner, repository, workflowBranch, cancellationToken)
+               ?? actionsUrl;
+    }
+
+    private async Task<string?> FindRecentPushWorkflowRunUrlAsync(
+        string owner,
+        string repository,
+        string workflowBranch,
+        CancellationToken cancellationToken)
+    {
+        var baseUrl = GitHub.ApiBaseUrl.TrimEnd('/');
+        var workflowFile = Uri.EscapeDataString(GitHub.WorkflowFileName);
+        using var response = await gitHubApiClient.SendAsync(
+            HttpMethod.Get,
+            $"{baseUrl}/repos/{owner}/{repository}/actions/workflows/{workflowFile}/runs?per_page=5&branch={Uri.EscapeDataString(workflowBranch)}&event=push",
+            cancellationToken: cancellationToken);
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        if (!document.RootElement.TryGetProperty("workflow_runs", out var runs) ||
+            runs.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var cutoff = DateTimeOffset.UtcNow.AddMinutes(-15);
+        foreach (var run in runs.EnumerateArray())
+        {
+            if (run.TryGetProperty("created_at", out var createdElement) &&
+                createdElement.ValueKind == JsonValueKind.String &&
+                DateTimeOffset.TryParse(createdElement.GetString(), out var createdAt) &&
+                createdAt < cutoff)
+            {
+                continue;
+            }
+
+            if (run.TryGetProperty("html_url", out var htmlUrl) &&
+                htmlUrl.ValueKind == JsonValueKind.String)
+            {
+                var url = htmlUrl.GetString();
+                if (!string.IsNullOrWhiteSpace(url))
+                {
+                    return url;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<string?> TriggerWorkflowDispatchAsync(
         string owner,
         string repository,
         string workflowBranch,

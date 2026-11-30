@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <PackageReference Include="Azure.Monitor.Query" Version="1.7.1" />
     <PackageReference Include="Azure.ResourceManager" Version="1.14.0" />
     <PackageReference Include="Azure.ResourceManager.AppService" Version="1.5.0" />
     <PackageReference Include="Azure.ResourceManager.Resources" Version="1.11.2" />
@@ -31,5 +32,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="KitAssets\images\department-for-education_white.png" />
+    <EmbeddedResource Include="KitAssets\images\department-for-education_black.png" />
+  </ItemGroup>
 
 </Project>

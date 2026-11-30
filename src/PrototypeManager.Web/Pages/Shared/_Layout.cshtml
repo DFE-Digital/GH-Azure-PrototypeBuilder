@@ -169,6 +169,7 @@
                 <govuk-footer-meta-item href="mailto:design.ops@education.gov.uk">Contact DesignOps</govuk-footer-meta-item>
                 @if (User.Identity?.IsAuthenticated == true)
                 {
+                    <govuk-footer-meta-item href="@Url.Page("/Account/BrowserNotifications")">Browser notifications</govuk-footer-meta-item>
                     <govuk-footer-meta-item href="@Url.Page("/Account/SignOut")">Sign out (@User.GetDisplayName())</govuk-footer-meta-item>
                 }
             </govuk-footer-meta-items>
@@ -183,6 +184,7 @@
     <script defer src="~/_content/DfEDigital.Frontend.AspNetCore/dfe/dfe-frontend.iife.min.js" asp-append-version="true"></script>
     <script defer src="~/js/app-help-blade.js" asp-append-version="true"></script>
     <script defer src="~/js/notification-banner-dismiss.js" asp-append-version="true"></script>
+    <script defer src="~/js/cpu-day-countdown.js" asp-append-version="true"></script>
     <script>
         window.addEventListener("DOMContentLoaded", function () {
             if (window.DfeFrontend?.initAll) {

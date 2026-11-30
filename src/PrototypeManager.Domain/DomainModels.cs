@@ -33,7 +33,8 @@ public enum ProvisioningJobStatus
     Queued,
     Running,
     Succeeded,
-    Failed
+    Failed,
+    Cancelled
 }
 
 public enum ExceptionRequestStatus
@@ -273,6 +274,78 @@ public static class PrototypePasswordRules
     }
 }
 
+public static class PrototypeBranding
+{
+    public const string GovUk = "GOV.UK";
+    public const string Dfe = "DfE";
+    public const string Combined = "Combined";
+
+    public static readonly string[] All = [GovUk, Dfe, Combined];
+
+    public static bool IsValid(string? value) =>
+        !string.IsNullOrWhiteSpace(value) &&
+        All.Contains(value.Trim(), StringComparer.OrdinalIgnoreCase);
+
+    public static string Normalise(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return GovUk;
+        }
+
+        var match = All.FirstOrDefault(item =>
+            string.Equals(item, value.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        return match ?? GovUk;
+    }
+}
+
+public static class PrototypeScaffoldPages
+{
+    public const string Start = "start";
+    public const string TaskList = "task-list";
+    public const string Question = "question";
+    public const string CheckAnswers = "check-answers";
+    public const string Completion = "completion";
+
+    public static readonly string[] All =
+    [
+        Start,
+        TaskList,
+        Question,
+        CheckAnswers,
+        Completion
+    ];
+
+    public static IReadOnlyList<string> Parse(string? stored) =>
+        string.IsNullOrWhiteSpace(stored)
+            ? []
+            : stored.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(IsValid)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+    public static string Serialize(IEnumerable<string>? pages) =>
+        string.Join(',',
+            (pages ?? [])
+                .Where(IsValid)
+                .Select(page => page.Trim().ToLowerInvariant())
+                .Distinct(StringComparer.OrdinalIgnoreCase));
+
+    public static bool IsValid(string? value) =>
+        !string.IsNullOrWhiteSpace(value) &&
+        All.Contains(value.Trim(), StringComparer.OrdinalIgnoreCase);
+
+    public static bool IncludesTransactionalJourney(IEnumerable<string> pages)
+    {
+        var set = pages.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return set.Contains(TaskList) &&
+               set.Contains(Question) &&
+               set.Contains(CheckAnswers) &&
+               set.Contains(Completion);
+    }
+}
+
 public class ProvisioningJobSecret
 {
     public string Reference { get; set; } = string.Empty;
@@ -301,6 +374,21 @@ public static class PrototypeResourceNaming
 
     public static string CreateWebAppName(string appName) =>
         CreateResourceName(appName, "app", maxLength: 60);
+
+    /// <summary>
+    /// Application Insights component name derived from the web app name
+    /// (s186d01-pt-app-… → s186d01-pt-ai-…) so names stay policy-compliant.
+    /// </summary>
+    public static string CreateApplicationInsightsName(string webAppName)
+    {
+        var trimmed = webAppName.Trim();
+        if (trimmed.Contains("-app-", StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmed.Replace("-app-", "-ai-", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return $"{trimmed}-ai";
+    }
 
     public static bool IsFreePoolPlanName(string planName) =>
         !string.IsNullOrWhiteSpace(planName) &&
@@ -340,6 +428,10 @@ public class Prototype
     public string DeputyOwnerEmail { get; set; } = string.Empty;
     public string GitHubRepositoryUrl { get; set; } = string.Empty;
     public bool RequiresRepositoryScaffold { get; set; }
+    /// <summary>GOV.UK, DfE, or Combined branding for scaffolded kit repos.</summary>
+    public string Branding { get; set; } = PrototypeBranding.GovUk;
+    /// <summary>Comma-separated scaffold page keys (see <see cref="PrototypeScaffoldPages"/>).</summary>
+    public string ScaffoldPages { get; set; } = string.Empty;
     public int? CompassWorkItemId { get; set; }
     public string CompassWorkItemTitle { get; set; } = string.Empty;
     public string? CompassProductId { get; set; }
@@ -428,6 +520,11 @@ public class AppUser
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? LastSignedInAt { get; set; }
 
+    /// <summary>SHA-256 hash (hex) of the personal browser alerts token used by the Chrome/Edge extension.</summary>
+    public string? BrowserAlertsTokenHash { get; set; }
+
+    public DateTimeOffset? BrowserAlertsTokenCreatedAt { get; set; }
+
     public List<AppUserBusinessAreaAssignment> BusinessAreaAssignments { get; set; } = [];
 }
 
@@ -453,6 +550,11 @@ public class ProvisioningJob
     public int AttemptCount { get; set; }
     public string? ErrorMessage { get; set; }
     public string SecretReference { get; set; } = string.Empty;
+    /// <summary>
+    /// When true on a Delete job, Azure resources are removed even if Create never succeeded
+    /// (used when abandoning a stuck or partial setup).
+    /// </summary>
+    public bool ForceAzureCleanup { get; set; }
 
     public Prototype? Prototype { get; set; }
 }

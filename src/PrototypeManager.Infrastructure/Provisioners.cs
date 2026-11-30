@@ -61,7 +61,10 @@ internal sealed class MockPrototypeProvisioner(
             PrototypeUrl = prototype.PrototypeUrl
         });
 
-    public Task DeletePrototypeAsync(Prototype prototype, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task DeletePrototypeAsync(
+        Prototype prototype,
+        CancellationToken cancellationToken = default,
+        bool forceAzureCleanup = false) => Task.CompletedTask;
 
     private async Task ApplyResourceNamesAsync(Prototype prototype, CancellationToken cancellationToken)
     {
@@ -154,9 +157,12 @@ internal sealed class AzureBicepPrototypeProvisioner(
         };
     }
 
-    public async Task DeletePrototypeAsync(Prototype prototype, CancellationToken cancellationToken = default)
+    public async Task DeletePrototypeAsync(
+        Prototype prototype,
+        CancellationToken cancellationToken = default,
+        bool forceAzureCleanup = false)
     {
-        if (!await deletionPolicy.ShouldDeleteAzureResourcesAsync(prototype, cancellationToken))
+        if (!await deletionPolicy.ShouldDeleteAzureResourcesAsync(prototype, cancellationToken, forceAzureCleanup))
         {
             await ProvisioningActivityRecorder.RecordStepAsync(
                 auditService,
@@ -177,6 +183,23 @@ internal sealed class AzureBicepPrototypeProvisioner(
             // Deletes the prototype web app (and any dedicated escalation plan in this RG).
             // Shared Free pool plans live in a separate RG and are left in place for reuse.
             await resourceGroupValue.DeleteAsync(WaitUntil.Completed);
+            await ProvisioningActivityRecorder.RecordStepAsync(
+                auditService,
+                logger,
+                prototype.Id,
+                prototype.Slug,
+                forceAzureCleanup
+                    ? $"Force-deleted Azure resource group {prototype.AzureResourceGroupName}."
+                    : $"Deleted Azure resource group {prototype.AzureResourceGroupName}.");
+        }
+        else
+        {
+            await ProvisioningActivityRecorder.RecordStepAsync(
+                auditService,
+                logger,
+                prototype.Id,
+                prototype.Slug,
+                $"Azure resource group {prototype.AzureResourceGroupName} was not found (already removed).");
         }
     }
 

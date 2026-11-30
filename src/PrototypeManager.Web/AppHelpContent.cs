@@ -74,7 +74,7 @@ public static class AppHelpContent
         {
             return Snippet(
                 "Manage a prototype",
-                "Overview, Access, Activity, and Settings once a prototype exists.");
+                "Overview, Access, Activity, Insights, and Settings once a prototype exists.");
         }
 
         if (path.Equals("/Guidance/AdminAndLimits", StringComparison.OrdinalIgnoreCase))
@@ -122,13 +122,22 @@ public static class AppHelpContent
         }
 
         // Create / host
-        if (path.StartsWith("/Prototypes/Create", StringComparison.OrdinalIgnoreCase))
+        if (path.Equals("/Prototypes/Create", StringComparison.OrdinalIgnoreCase))
+        {
+            return Snippet(
+                "Create a prototype",
+                "Start here when you need a new Prototype Kit repository and free hosted environment.",
+                "You’ll get a GitHub repo you can clone and push to locally. Later pushes to main deploy automatically.",
+                "Choose <strong>Start now</strong> to enter the app name, branding, pages, password, and business area.");
+        }
+
+        if (path.StartsWith("/Prototypes/CreateForm", StringComparison.OrdinalIgnoreCase))
         {
             return Snippet(
                 "Create a prototype",
                 "Use this when you’re starting a brand new prototype.",
                 "We create a private GitHub repository with the GOV.UK Prototype Kit, then provision Azure hosting.",
-                "Use a short app name (lowercase letters, numbers, hyphens). Choose a business area and link COMPASS work and product when you can.",
+                "Use a short app name (lowercase letters, numbers, hyphens). Choose branding and starter pages, then a business area and COMPASS links when you can.",
                 "Confirm the prototype will not hold real user data or run as a live service.");
         }
 
@@ -148,7 +157,7 @@ public static class AppHelpContent
                 "Setup progress",
                 "Provisioning runs in the background. This page shows each step as it completes.",
                 "If a step fails, read the error, fix the cause (for example GitHub App permissions), then retry that step.",
-                "You don’t need to keep the browser open, but staying here shows live updates.");
+                "If setup is stuck or taking too long, use <strong>Cancel setup and clean up</strong> to stop jobs and remove Azure resources created for this attempt. GitHub repos are left for manual cleanup.");
         }
 
         if (path.StartsWith("/Prototypes/RetryScaffold", StringComparison.OrdinalIgnoreCase))
@@ -257,7 +266,7 @@ public static class AppHelpContent
             return Snippet(
                 "Admin overview",
                 "Summary of failed deployments, prototypes, and business areas across the service.",
-                "Use the Admin left navigation for access, cleanup, and exception requests.");
+                "Use the Admin left navigation for access, metrics, cleanup, and exception requests.");
         }
 
         if (path.StartsWith("/Admin/Users", StringComparison.OrdinalIgnoreCase))
@@ -309,6 +318,30 @@ public static class AppHelpContent
                 "Add or remove allowed GitHub organisations here. dfe-digital is the organisation the app is installed on. Credentials are never shown.");
         }
 
+        if (path.StartsWith("/Admin/Metrics", StringComparison.OrdinalIgnoreCase))
+        {
+            return Snippet(
+                "Metrics",
+                "Operational timings for create journeys and change jobs, plus active users and who has been making changes.",
+                "Create time is measured from request to setup finished. Change time covers password, config, and delete jobs.");
+        }
+
+        if (path.StartsWith("/Admin/Performance", StringComparison.OrdinalIgnoreCase))
+        {
+            return Snippet(
+                "Performance",
+                "High-level Application Insights usage for hosted prototypes: users, sessions, page views, browsers, and failed requests.",
+                "New prototypes get App Insights in the same resource group. The Prototype Manager identity needs Monitoring Reader to query telemetry.");
+        }
+
+        if (path.Contains("section=insights", StringComparison.OrdinalIgnoreCase))
+        {
+            return Snippet(
+                "Insights",
+                "App Service Free plan quotas plus Application Insights usage for this prototype: users, sessions, page views, browsers, and failed requests over the last 7 days.",
+                "Admin Performance shows Application Insights data across all live prototypes.");
+        }
+
         if (path.StartsWith("/Admin/GitHubCleanup", StringComparison.OrdinalIgnoreCase))
         {
             return Snippet(
@@ -330,6 +363,14 @@ public static class AppHelpContent
             return Snippet(
                 "Administration",
                 "Manage who can use Prototype Manager, remove access for leavers, clean up orphaned GitHub repositories, and review exception requests.");
+        }
+
+        if (path.StartsWith("/Account/BrowserNotifications", StringComparison.OrdinalIgnoreCase))
+        {
+            return Snippet(
+                "Browser notifications",
+                "Create a personal token and load the Chrome/Edge extension so you get desktop alerts when deployments complete or fail.",
+                "Keep the token private. Revoke it if you lose it or stop using the extension.");
         }
 
         if (path.StartsWith("/Error", StringComparison.OrdinalIgnoreCase))
@@ -360,8 +401,8 @@ public static class AppHelpContent
         {
             "github-security" => Snippet(
                 "Deploy",
-                "Connect GitHub Actions so pushes to <code>main</code> deploy to Azure automatically.",
-                "Configure deployment to store the publish profile secret and add the workflow file. You can trigger the first deploy from here.",
+                "See recent repository commits and GitHub Actions deploys, and connect Actions so pushes deploy to Azure automatically.",
+                "Roll back moves the deploy branch to an earlier commit and triggers redeploy. Confirm before you do this — it rewrites the branch tip.",
                 "If configuration fails, check the error on this page or Activity, then retry."),
 
             "contacts" => Snippet(
@@ -374,6 +415,11 @@ public static class AppHelpContent
                 "Activity",
                 "Audit and job history for this prototype: provisioning, password changes, config updates, deployments, and other management actions.",
                 "Use this when something failed and you need the sequence of events."),
+
+            "insights" => Snippet(
+                "Insights",
+                "App Service Free plan quotas plus Application Insights usage for this prototype: users, sessions, page views, browsers, and failed requests over the last 7 days.",
+                "Admin Performance shows Application Insights data across all live prototypes."),
 
             "settings" => Snippet(
                 "Settings",

@@ -52,10 +52,10 @@ public sealed class ListModel(
                 badgeClass = GetStatusBadgeClass(prototype.Status),
                 badgeLabel = GetStatusLabel(prototype.Status),
                 businessArea = prototype.BusinessArea?.Name ?? "No business area",
-                repositoryName = PrototypeGitHubRepositoryUrls.TryGetRepositoryName(prototype.GitHubRepositoryUrl),
                 repositoryUrl = string.IsNullOrWhiteSpace(prototype.GitHubRepositoryUrl)
                     ? null
                     : PrototypeGitHubRepositoryUrls.Normalize(prototype.GitHubRepositoryUrl),
+                cloneUrl = PrototypeGitHubRepositoryUrls.TryGetCloneHttpsUrl(prototype.GitHubRepositoryUrl),
                 ownerEmail = prototype.OwnerEmail,
                 searchText = GetSearchText(prototype, appRuntime: null),
                 manageUrl = Url.Page("/Prototypes/Details", new { id = prototype.Id }),

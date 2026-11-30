@@ -37,8 +37,10 @@ public class PrototypeManagerDbContext(DbContextOptions<PrototypeManagerDbContex
             builder.Property(x => x.Email).HasMaxLength(320);
             builder.Property(x => x.DisplayName).HasMaxLength(200);
             builder.Property(x => x.EntraObjectId).HasMaxLength(64);
+            builder.Property(x => x.BrowserAlertsTokenHash).HasMaxLength(64);
             builder.HasIndex(x => x.Email).IsUnique();
             builder.HasIndex(x => x.EntraObjectId);
+            builder.HasIndex(x => x.BrowserAlertsTokenHash);
         });
 
         modelBuilder.Entity<AppUserBusinessAreaAssignment>(builder =>
@@ -66,6 +68,8 @@ public class PrototypeManagerDbContext(DbContextOptions<PrototypeManagerDbContex
             builder.Property(x => x.OwnerEmail).HasMaxLength(320);
             builder.Property(x => x.DeputyOwnerEmail).HasMaxLength(320);
             builder.Property(x => x.GitHubRepositoryUrl).HasMaxLength(500);
+            builder.Property(x => x.Branding).HasMaxLength(32);
+            builder.Property(x => x.ScaffoldPages).HasMaxLength(200);
             builder.Property(x => x.CompassWorkItemTitle).HasMaxLength(300);
             builder.Property(x => x.CompassProductId).HasMaxLength(64);
             builder.Property(x => x.CompassProductName).HasMaxLength(300);

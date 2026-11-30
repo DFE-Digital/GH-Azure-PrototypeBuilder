@@ -105,22 +105,41 @@ internal sealed class PrototypeSiteVerifier(
     {
         var httpClient = httpClientFactory.CreateClient(HttpClientName);
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, prototypeUrl);
-        request.Headers.TryAddWithoutValidation("User-Agent", "PrototypeManager/1.0");
-
-        using var response = await httpClient.SendAsync(
-            request,
-            HttpCompletionOption.ResponseContentRead,
-            cancellationToken);
-
-        if (response.StatusCode is not HttpStatusCode.OK and not HttpStatusCode.Unauthorized)
+        try
         {
+            using var request = new HttpRequestMessage(HttpMethod.Get, prototypeUrl);
+            request.Headers.TryAddWithoutValidation("User-Agent", "PrototypeManager/1.0");
+
+            using var response = await httpClient.SendAsync(
+                request,
+                HttpCompletionOption.ResponseContentRead,
+                cancellationToken);
+
+            if (response.StatusCode is not HttpStatusCode.OK and not HttpStatusCode.Unauthorized)
+            {
+                return PrototypeSiteCheckResult.Unavailable;
+            }
+
+            var html = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            return PrototypeSiteChecker.Check(html, responseAvailable: true);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Per-request HttpClient timeout — keep polling until the overall deadline.
+            logger.LogInformation(
+                "Prototype URL {PrototypeUrl} timed out while checking readiness.",
+                prototypeUrl);
             return PrototypeSiteCheckResult.Unavailable;
         }
-
-        var html = await response.Content.ReadAsStringAsync(cancellationToken);
-
-        return PrototypeSiteChecker.Check(html, responseAvailable: true);
+        catch (HttpRequestException exception)
+        {
+            logger.LogInformation(
+                exception,
+                "Prototype URL {PrototypeUrl} was unreachable while checking readiness.",
+                prototypeUrl);
+            return PrototypeSiteCheckResult.Unavailable;
+        }
     }
 
     internal async Task<bool> HasDeployedContentAsync(string prototypeUrl, CancellationToken cancellationToken) =>

@@ -142,44 +142,28 @@
         openDialog("add-contact-modal");
     }
 
-    const changePasswordModal = document.getElementById("change-password-modal");
-    const changePasswordCurrentValue = document.getElementById("change-password-current-value");
+    const rollbackCommitModal = document.getElementById("rollback-commit-modal");
+    const rollbackCommitShaInput = document.getElementById("rollback-commit-sha");
+    const rollbackCommitShortSha = document.getElementById("rollback-commit-short-sha");
 
-    const loadCurrentPassword = async () => {
-        if (!changePasswordCurrentValue) {
-            return;
-        }
+    document.querySelectorAll(".dfe-f-rollback-commit-open").forEach(trigger => {
+        trigger.addEventListener("click", (event) => {
+            event.preventDefault();
 
-        const passwordUrl = changePasswordModal?.dataset.passwordUrl ?? "";
-
-        if (!passwordUrl) {
-            changePasswordCurrentValue.value = "Unavailable";
-            return;
-        }
-
-        changePasswordCurrentValue.value = "Loading…";
-
-        try {
-            const response = await fetch(passwordUrl, {
-                headers: { Accept: "application/json" },
-                credentials: "same-origin"
-            });
-
-            if (!response.ok) {
-                throw new Error(`Unable to load password (${response.status}).`);
+            if (!rollbackCommitModal || !rollbackCommitShaInput) {
+                return;
             }
 
-            const payload = await response.json();
-            const password = payload.password ?? payload.Password ?? "";
-            changePasswordCurrentValue.value = password || "Not set";
-        } catch {
-            changePasswordCurrentValue.value = "Unavailable";
-        }
-    };
+            const sha = trigger.dataset.rollbackSha ?? "";
+            const shortSha = trigger.dataset.rollbackShortSha ?? sha.slice(0, 7);
 
-    document.querySelectorAll('[aria-controls="change-password-modal"]').forEach(trigger => {
-        trigger.addEventListener("click", () => {
-            loadCurrentPassword();
+            rollbackCommitShaInput.value = sha;
+
+            if (rollbackCommitShortSha) {
+                rollbackCommitShortSha.textContent = shortSha || "—";
+            }
+
+            openDialog("rollback-commit-modal");
         });
     });
 

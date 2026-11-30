@@ -69,6 +69,25 @@
                   class="@SetupModel.GetSetupStatusBadgeClass(Model.Progress)">
                 @SetupModel.GetSetupStatusLabel(Model.Progress)
             </span>
+            @if (Model.CanAbandonSetup)
+            {
+                <form method="post"
+                      asp-page="/Prototypes/CancelSetup"
+                      asp-route-id="@Model.Prototype.Id"
+                      id="cancel-setup-form"
+                      class="processing-trigger setup-page__cancel-form"
+                      data-prototype-name="@Model.Prototype.Name"
+                      data-leaves-github-repo="@(Model.Prototype.RequiresRepositoryScaffold || !string.IsNullOrWhiteSpace(Model.Prototype.GitHubRepositoryUrl) ? "true" : "false")"
+                      data-processing-title="Cancelling setup"
+                      data-processing-message="Stopping setup jobs and queuing cleanup of Azure resources created for this prototype.">
+                    <button type="button"
+                            class="govuk-button govuk-button--warning govuk-!-margin-bottom-0"
+                            id="cancel-setup-open">
+                        Cancel setup and clean up
+                    </button>
+                    @await Html.PartialAsync("_CancelSetupModal")
+                </form>
+            }
         </div>
     </header>
 
@@ -270,7 +289,16 @@
                             View prototype details
                         </a>
                     }
-                    @if (Model.CanDeletePrototype && !Model.HasLiveHosting)
+                    @if (Model.CanAbandonSetup)
+                    {
+                        <button type="button"
+                                class="govuk-button govuk-button--warning"
+                                id="cancel-setup-open-failed"
+                                data-cancel-setup-trigger>
+                            Cancel setup and clean up
+                        </button>
+                    }
+                    else if (Model.CanDeletePrototype && !Model.HasLiveHosting)
                     {
                         <form method="post"
                               asp-page="/Prototypes/Delete"
@@ -322,7 +350,18 @@
 
 @section Scripts {
     <script src="~/js/provisioning-progress.js" asp-append-version="true"></script>
-    @if (Model.CanDeletePrototype)
+    @if (Model.CanAbandonSetup)
+    {
+        <script src="~/js/cancel-setup-modal.js" asp-append-version="true"></script>
+        <script>
+            document.querySelectorAll("[data-cancel-setup-trigger]").forEach((button) => {
+                button.addEventListener("click", () => {
+                    document.getElementById("cancel-setup-open")?.click();
+                });
+            });
+        </script>
+    }
+    else if (Model.CanDeletePrototype)
     {
         <script src="~/js/delete-prototype-modal.js" asp-append-version="true"></script>
     }

@@ -26,12 +26,16 @@
         <li>a dedicated resource group per prototype (naming prefix <code>s186d01-pt-</code>)</li>
         <li>a Linux web app running Node (<code>NODE|24-lts</code>), HTTPS only, FTPS disabled</li>
         <li>the web app is attached to an existing Free (F1) App Service plan — not a new plan per prototype</li>
+        <li>a Log Analytics workspace and workspace-based Application Insights component in the same resource group</li>
+        <li><code>APPLICATIONINSIGHTS_CONNECTION_STRING</code> on the web app (system-managed)</li>
         <li>standard tags for Environment, Product and Service Offering</li>
     </ul>
     <p class="govuk-body">
         Infrastructure is defined in Bicep, compiled to ARM JSON, and deployed with the Azure SDK (not the Azure CLI).
         Admins can check subscription access, the Free plan pool, and GitHub on
         <a class="govuk-link" href="@Url.Page("/Admin/DependencyHealth")">Dependency health</a>.
+        Usage appears on the prototype <strong>Insights</strong> tab and Admin <strong>Performance</strong>
+        (Prototype Manager needs Monitoring Reader on the subscription or resource groups).
     </p>
 
     <h2 class="govuk-heading-m govuk-!-margin-top-6">Free App Service plan pool</h2>

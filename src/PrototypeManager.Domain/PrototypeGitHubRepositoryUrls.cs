@@ -65,4 +65,17 @@ public static class PrototypeGitHubRepositoryUrls
 
     public static string BuildRepositoryUrl(string owner, string repositoryName) =>
         $"{GitHubBaseUrl}{owner.Trim().Trim('/')}/{repositoryName.Trim().Trim('/')}";
+
+    public static string? TryGetCloneHttpsUrl(string? url)
+    {
+        var normalized = Normalize(url);
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return null;
+        }
+
+        return normalized.EndsWith(".git", StringComparison.OrdinalIgnoreCase)
+            ? normalized
+            : $"{normalized}.git";
+    }
 }
