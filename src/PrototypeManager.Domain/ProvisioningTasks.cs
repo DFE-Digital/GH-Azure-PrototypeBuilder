@@ -3,6 +3,7 @@ namespace PrototypeManager.Domain;
 public static class ProvisioningTasks
 {
     public const string CompletedAction = "Provisioning task completed";
+    public const string SetupCompletedAction = "Setup completed";
 
     public const string Queued = "queued";
     public const string GitHubCreateRepository = "github-create-repository";
@@ -12,13 +13,16 @@ public static class ProvisioningTasks
     public const string GitHubDeploy = "github-deploy";
     public const string SiteVerify = "site-verify";
 
+    public const string SiteVerifyDescription =
+        "Checking the deployment, this can take about 3 minutes. We'll refresh this step when the deployment has finished";
+
     public static readonly IReadOnlyList<ProvisioningTaskDefinition> FullSetupFlow =
     [
         new(Queued, "Queue prototype for provisioning"),
         new(AzureResources, "Create Azure hosting"),
         new(GitHubConfigure, "Configure GitHub deployment"),
         new(GitHubDeploy, "Deploy prototype from GitHub"),
-        new(SiteVerify, "Testing your app", "Checking deployment. This can take a few minutes, please wait.")
+        new(SiteVerify, "Testing your app", SiteVerifyDescription)
     ];
 
     public static readonly IReadOnlyList<ProvisioningTaskDefinition> ScaffoldSetupFlow =
@@ -29,7 +33,7 @@ public static class ProvisioningTasks
         new(AzureResources, "Create Azure hosting"),
         new(GitHubConfigure, "Configure GitHub deployment"),
         new(GitHubDeploy, "Deploy prototype from GitHub"),
-        new(SiteVerify, "Testing your app", "Checking deployment. This can take a few minutes, please wait.")
+        new(SiteVerify, "Testing your app", SiteVerifyDescription)
     ];
 
     public static readonly IReadOnlyList<ProvisioningTaskDefinition> HostingOnlyFlow =
@@ -42,7 +46,7 @@ public static class ProvisioningTasks
     [
         new(GitHubConfigure, "Configure GitHub deployment"),
         new(GitHubDeploy, "Deploy prototype from GitHub"),
-        new(SiteVerify, "Testing your app", "Checking deployment. This can take a few minutes, please wait.")
+        new(SiteVerify, "Testing your app", SiteVerifyDescription)
     ];
 }
 

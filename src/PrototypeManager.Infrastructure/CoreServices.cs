@@ -49,7 +49,6 @@ internal sealed partial class CostControlPolicy(IOptions<CostControlOptions> opt
     public Task ValidateScaffoldedCreateRequestAsync(CreateScaffoldedPrototypeRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.GitHubOrganisation) ||
-            string.IsNullOrWhiteSpace(request.GitHubRepositoryName) ||
             string.IsNullOrWhiteSpace(request.PrototypePassword) ||
             request.BusinessAreaId == Guid.Empty)
         {
@@ -58,6 +57,7 @@ internal sealed partial class CostControlPolicy(IOptions<CostControlOptions> opt
 
         try
         {
+            request.AppName = SlugGenerator.NormaliseAppName(request.AppName);
             SlugGenerator.ValidateAppName(request.AppName);
         }
         catch (ArgumentException exception)
@@ -65,7 +65,8 @@ internal sealed partial class CostControlPolicy(IOptions<CostControlOptions> opt
             throw new ValidationException(exception.Message);
         }
 
-        if (!GitHubRepositoryNameRegex().IsMatch(request.GitHubRepositoryName))
+        if (!string.IsNullOrWhiteSpace(request.GitHubRepositoryName) &&
+            !GitHubRepositoryNameRegex().IsMatch(request.GitHubRepositoryName))
         {
             throw new ValidationException("Repository name must use lowercase letters, numbers and hyphens only.");
         }
@@ -73,6 +74,16 @@ internal sealed partial class CostControlPolicy(IOptions<CostControlOptions> opt
         if (!request.DeclarationAgreed)
         {
             throw new ValidationException("You must confirm the prototype declaration before continuing.");
+        }
+
+        if (!PrototypeBranding.IsValid(request.Branding))
+        {
+            throw new ValidationException("Select GOV.UK, DfE, or Combined branding.");
+        }
+
+        if (request.ScaffoldPages.Any(page => !PrototypeScaffoldPages.IsValid(page)))
+        {
+            throw new ValidationException("Select only supported prototype pages.");
         }
 
         if (request.PrototypePassword.Length < PrototypePasswordRules.MinimumLength)
@@ -274,6 +285,10 @@ internal sealed class DeploymentWorkflowGenerator : IDeploymentWorkflowGenerator
         builder.AppendLine("    branches: [ main ]");
         builder.AppendLine("  workflow_dispatch:");
         builder.AppendLine();
+        builder.AppendLine("concurrency:");
+        builder.AppendLine("  group: deploy-prototype-${{ github.ref }}");
+        builder.AppendLine("  cancel-in-progress: true");
+        builder.AppendLine();
         builder.AppendLine("permissions:");
 
         if (options.UsePublishProfile)
@@ -297,8 +312,8 @@ internal sealed class DeploymentWorkflowGenerator : IDeploymentWorkflowGenerator
         builder.AppendLine("      - name: Set up Node.js");
         builder.AppendLine("        uses: actions/setup-node@v4");
         builder.AppendLine("        with:");
+        // Do not set cache: npm — scaffolded kit repos often have no package-lock.json yet.
         builder.AppendLine("          node-version: 24");
-        builder.AppendLine("          cache: npm");
         builder.AppendLine();
         builder.AppendLine("      - name: Install dependencies");
         builder.AppendLine("        run: npm install");
@@ -338,6 +353,12 @@ internal sealed class DevelopmentDataSeeder(
     PrototypeManagerDbContext dbContext,
     IOptions<DevelopmentUserOptions> developmentUserOptions)
 {
+    public async Task SeedCatalogAsync()
+    {
+        await SeedBusinessAreasAsync();
+        await SeedGitHubOrganisationsAsync();
+    }
+
     public async Task SeedAsync()
     {
         var businessAreas = await SeedBusinessAreasAsync();
@@ -436,19 +457,14 @@ internal sealed class DevelopmentDataSeeder(
 
     private async Task SeedGitHubOrganisationsAsync()
     {
-        var existingOrganisations = await dbContext.GitHubOrganisations
-            .Select(organisation => organisation.Name)
-            .ToListAsync();
-
-        var existingSet = existingOrganisations.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Only seed when the list is empty so admin changes on GitHub health are kept.
+        if (await dbContext.GitHubOrganisations.AnyAsync())
+        {
+            return;
+        }
 
         foreach (var organisationName in GitHubOrganisationCatalog.Defaults)
         {
-            if (existingSet.Contains(organisationName))
-            {
-                continue;
-            }
-
             dbContext.GitHubOrganisations.Add(new GitHubOrganisation
             {
                 Id = Guid.NewGuid(),
@@ -540,7 +556,7 @@ internal sealed class DevelopmentDataSeeder(
             GitHubRepositoryUrl = $"https://github.com/department-for-education/{prototypeSlug}",
             AzureSubscriptionId = "local-development",
             AzureResourceGroupName = PrototypeResourceNaming.CreateResourceGroupName(prototypeSlug),
-            AzureAppServicePlanName = PrototypeResourceNaming.CreateAppServicePlanName(prototypeSlug),
+            AzureAppServicePlanName = PrototypeResourceNaming.CreateFreePoolPlanName(1),
             AzureWebAppName = webAppName,
             PrototypeUrl = $"https://{webAppName}.azurewebsites.net",
             Status = status,

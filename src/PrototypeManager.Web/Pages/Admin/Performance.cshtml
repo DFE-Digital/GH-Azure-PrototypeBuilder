@@ -1,0 +1,182 @@
+@page
+@model PrototypeManager.Web.Pages.Admin.PerformanceModel
+@{
+    ViewData["Title"] = "Performance";
+    ViewData[AdminNavigation.SectionViewDataKey] = AdminNavigation.PerformanceSection;
+    var report = Model.Report;
+    var selected = report.Selected;
+}
+
+<div class="dfe-c-fe-shell">
+    <header class="dfe-c-fe-page-header">
+        <div class="dfe-c-fe-page-header__intro">
+            <h1 class="dfe-c-fe-title">@AdminNavigation.SectionTitle(AdminNavigation.PerformanceSection)</h1>
+            <p class="dfe-c-fe-text govuk-!-margin-bottom-0">
+                High-level Application Insights usage for hosted prototypes (last @report.LookbackDays days).
+                Generated @report.GeneratedAt.ToString("dd MMM yyyy HH:mm") UTC.
+            </p>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(report.StatusMessage))
+    {
+        <govuk-warning-text>
+            @report.StatusMessage
+        </govuk-warning-text>
+    }
+
+    @if (report.Prototypes.Any())
+    {
+        <form method="get" class="govuk-!-margin-bottom-6">
+            <div class="govuk-form-group govuk-!-margin-bottom-0">
+                <label class="govuk-label" for="PrototypeId">Prototype</label>
+                <select class="govuk-select" id="PrototypeId" name="PrototypeId" onchange="this.form.submit()">
+                    @foreach (var option in report.Prototypes)
+                    {
+                        if (option.Id == report.SelectedPrototypeId)
+                        {
+                            <option value="@option.Id" selected>@option.Name (@option.WebAppName)</option>
+                        }
+                        else
+                        {
+                            <option value="@option.Id">@option.Name (@option.WebAppName)</option>
+                        }
+                    }
+                </select>
+            </div>
+        </form>
+    }
+
+    @if (selected is not null)
+    {
+        if (!string.IsNullOrWhiteSpace(selected.ErrorMessage))
+        {
+            <govuk-warning-text>
+                @selected.ErrorMessage
+            </govuk-warning-text>
+        }
+
+        <div class="dfe-c-fe-dashboard__metrics govuk-!-margin-bottom-6">
+            <section class="dfe-c-fe-panel dfe-c-fe-metric">
+                <h2 class="dfe-c-fe-metric__label">Users</h2>
+                <p class="dfe-c-fe-metric__value">@selected.Users</p>
+            </section>
+            <section class="dfe-c-fe-panel dfe-c-fe-metric">
+                <h2 class="dfe-c-fe-metric__label">Sessions</h2>
+                <p class="dfe-c-fe-metric__value">@selected.Sessions</p>
+            </section>
+            <section class="dfe-c-fe-panel dfe-c-fe-metric">
+                <h2 class="dfe-c-fe-metric__label">Page views</h2>
+                <p class="dfe-c-fe-metric__value">@selected.PageViews</p>
+            </section>
+            <section class="dfe-c-fe-panel dfe-c-fe-metric">
+                <h2 class="dfe-c-fe-metric__label">Failed requests</h2>
+                <p class="dfe-c-fe-metric__value">@selected.FailedRequests</p>
+            </section>
+        </div>
+
+        <div class="govuk-grid-row">
+            <div class="govuk-grid-column-one-half">
+                <section class="dfe-c-fe-panel govuk-!-margin-bottom-6">
+                    <h2 class="govuk-heading-m">Browsers</h2>
+                    @if (!selected.Browsers.Any())
+                    {
+                        <p class="govuk-body govuk-!-margin-bottom-0">No browser data yet.</p>
+                    }
+                    else
+                    {
+                        <table class="govuk-table govuk-!-margin-bottom-0">
+                            <thead class="govuk-table__head">
+                                <tr class="govuk-table__row">
+                                    <th scope="col" class="govuk-table__header">Browser</th>
+                                    <th scope="col" class="govuk-table__header">Views</th>
+                                </tr>
+                            </thead>
+                            <tbody class="govuk-table__body">
+                            @foreach (var row in selected.Browsers)
+                            {
+                                <tr class="govuk-table__row">
+                                    <td class="govuk-table__cell">@row.Name</td>
+                                    <td class="govuk-table__cell">@row.Count</td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    }
+                </section>
+            </div>
+            <div class="govuk-grid-column-one-half">
+                <section class="dfe-c-fe-panel govuk-!-margin-bottom-6">
+                    <h2 class="govuk-heading-m">Top pages</h2>
+                    @if (!selected.TopPages.Any())
+                    {
+                        <p class="govuk-body govuk-!-margin-bottom-0">No page view data yet.</p>
+                    }
+                    else
+                    {
+                        <table class="govuk-table govuk-!-margin-bottom-0">
+                            <thead class="govuk-table__head">
+                                <tr class="govuk-table__row">
+                                    <th scope="col" class="govuk-table__header">Page</th>
+                                    <th scope="col" class="govuk-table__header">Views</th>
+                                </tr>
+                            </thead>
+                            <tbody class="govuk-table__body">
+                            @foreach (var row in selected.TopPages)
+                            {
+                                <tr class="govuk-table__row">
+                                    <td class="govuk-table__cell">@row.Name</td>
+                                    <td class="govuk-table__cell">@row.Count</td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    }
+                </section>
+            </div>
+        </div>
+    }
+
+    <section class="dfe-c-fe-panel">
+        <h2 class="govuk-heading-m">Fleet summary</h2>
+        <p class="govuk-body">
+            Page views across live prototypes for the same period. Prototypes created before App Insights provisioning may show as unavailable.
+        </p>
+        @if (!report.FleetSummaries.Any())
+        {
+            <p class="govuk-body govuk-!-margin-bottom-0">No fleet data to show.</p>
+        }
+        else
+        {
+            <table class="govuk-table govuk-!-margin-bottom-0">
+                <thead class="govuk-table__head">
+                    <tr class="govuk-table__row">
+                        <th scope="col" class="govuk-table__header">Prototype</th>
+                        <th scope="col" class="govuk-table__header">Users</th>
+                        <th scope="col" class="govuk-table__header">Sessions</th>
+                        <th scope="col" class="govuk-table__header">Page views</th>
+                        <th scope="col" class="govuk-table__header">Failed requests</th>
+                        <th scope="col" class="govuk-table__header">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="govuk-table__body">
+                @foreach (var row in report.FleetSummaries)
+                {
+                    <tr class="govuk-table__row">
+                        <td class="govuk-table__cell">
+                            <a class="govuk-link" href="?PrototypeId=@row.PrototypeId">@row.PrototypeName</a>
+                        </td>
+                        <td class="govuk-table__cell">@row.Users</td>
+                        <td class="govuk-table__cell">@row.Sessions</td>
+                        <td class="govuk-table__cell">@row.PageViews</td>
+                        <td class="govuk-table__cell">@row.FailedRequests</td>
+                        <td class="govuk-table__cell">
+                            @(row.AppInsightsAvailable ? "Available" : (row.ErrorMessage ?? "Unavailable"))
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
+</div>

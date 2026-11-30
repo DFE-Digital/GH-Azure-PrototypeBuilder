@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Prototype Manager alerts",
+  "description": "Desktop notifications when Prototype Manager deployments complete or fail.",
+  "version": "1.0.0",
+  "permissions": [
+    "alarms",
+    "notifications",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://localhost/*",
+    "https://localhost/*",
+    "https://*.azurewebsites.net/*",
+    "https://*.education.gov.uk/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Prototype Manager alerts",
+    "default_popup": "popup.html"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
+}

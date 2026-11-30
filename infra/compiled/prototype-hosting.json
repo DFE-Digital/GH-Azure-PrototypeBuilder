@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "1434922450386782800"
+      "templateHash": "0"
     }
   },
   "parameters": {
@@ -15,10 +15,10 @@
         "description": "Azure region for the prototype hosting resources."
       }
     },
-    "appServicePlanName": {
+    "appServicePlanId": {
       "type": "string",
       "metadata": {
-        "description": "Name of the Linux App Service plan."
+        "description": "Resource ID of an existing Linux App Service plan (shared Free pool or dedicated escalation plan)."
       }
     },
     "webAppName": {
@@ -47,22 +47,44 @@
       }
     }
   },
+  "variables": {
+    "logAnalyticsName": "[replace(parameters('webAppName'), '-app-', '-law-')]",
+    "appInsightsName": "[replace(parameters('webAppName'), '-app-', '-ai-')]"
+  },
   "resources": [
     {
-      "type": "Microsoft.Web/serverfarms",
-      "apiVersion": "2023-12-01",
-      "name": "[parameters('appServicePlanName')]",
+      "type": "Microsoft.OperationalInsights/workspaces",
+      "apiVersion": "2022-10-01",
+      "name": "[variables('logAnalyticsName')]",
       "location": "[parameters('location')]",
-      "kind": "linux",
-      "sku": {
-        "name": "F1",
-        "tier": "Free",
-        "capacity": 1
-      },
+      "tags": "[parameters('tags')]",
       "properties": {
-        "reserved": true
-      },
-      "tags": "[parameters('tags')]"
+        "sku": {
+          "name": "PerGB2018"
+        },
+        "retentionInDays": 30,
+        "features": {
+          "enableLogAccessUsingOnlyResourcePermissions": true
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Insights/components",
+      "apiVersion": "2020-02-02",
+      "name": "[variables('appInsightsName')]",
+      "location": "[parameters('location')]",
+      "kind": "web",
+      "tags": "[parameters('tags')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.OperationalInsights/workspaces', variables('logAnalyticsName'))]"
+      ],
+      "properties": {
+        "Application_Type": "web",
+        "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', variables('logAnalyticsName'))]",
+        "IngestionMode": "LogAnalytics",
+        "publicNetworkAccessForIngestion": "Enabled",
+        "publicNetworkAccessForQuery": "Enabled"
+      }
     },
     {
       "type": "Microsoft.Web/sites",
@@ -71,8 +93,11 @@
       "location": "[parameters('location')]",
       "kind": "app,linux",
       "tags": "[parameters('tags')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Insights/components', variables('appInsightsName'))]"
+      ],
       "properties": {
-        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', parameters('appServicePlanName'))]",
+        "serverFarmId": "[parameters('appServicePlanId')]",
         "httpsOnly": true,
         "siteConfig": {
           "linuxFxVersion": "[parameters('nodeRuntime')]",
@@ -94,13 +119,14 @@
             {
               "name": "WEBSITE_WEBDEPLOY_USE_SCM",
               "value": "true"
+            },
+            {
+              "name": "APPLICATIONINSIGHTS_CONNECTION_STRING",
+              "value": "[reference(resourceId('Microsoft.Insights/components', variables('appInsightsName')), '2020-02-02').ConnectionString]"
             }
           ]
         }
-      },
-      "dependsOn": [
-        "[resourceId('Microsoft.Web/serverfarms', parameters('appServicePlanName'))]"
-      ]
+      }
     }
   ],
   "outputs": {
@@ -111,6 +137,22 @@
     "defaultHostname": {
       "type": "string",
       "value": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2023-12-01').defaultHostName]"
+    },
+    "appInsightsName": {
+      "type": "string",
+      "value": "[variables('appInsightsName')]"
+    },
+    "appInsightsId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Insights/components', variables('appInsightsName'))]"
+    },
+    "appInsightsConnectionString": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Insights/components', variables('appInsightsName')), '2020-02-02').ConnectionString]"
+    },
+    "logAnalyticsName": {
+      "type": "string",
+      "value": "[variables('logAnalyticsName')]"
     }
   }
 }

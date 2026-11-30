@@ -2,6 +2,35 @@
 @model PrototypeManager.Web.Pages.Prototypes.DetailsModel
 @{
     ViewData["Title"] = Model.Prototype?.Name ?? "Prototype details";
+    var sections = new[]
+    {
+        DetailsModel.PrototypeSection,
+        DetailsModel.GithubSecuritySection,
+        DetailsModel.ContactsSection,
+        DetailsModel.HistorySection,
+        DetailsModel.InsightsSection,
+        DetailsModel.SettingsSection
+    };
+}
+
+@section SideNav {
+    @if (Model.Prototype is not null)
+    {
+        <nav class="app-side-nav__panel" aria-label="Prototype sections">
+            <a class="app-side-nav__back govuk-link" asp-page="/Prototypes/List">All prototypes</a>
+            <p class="app-side-nav__heading">This prototype</p>
+            <ul class="app-side-nav__list">
+            @foreach (var section in sections)
+            {
+                <li class="app-side-nav__item @(Model.ActiveSection == section ? "app-side-nav__item--active" : null)">
+                    <a class="app-side-nav__link" href="@Model.SectionUrl(section)">
+                        <span class="app-side-nav__label">@Model.TabLabel(section)</span>
+                    </a>
+                </li>
+            }
+            </ul>
+        </nav>
+    }
 }
 
 @if (Model.Prototype is null)
@@ -12,195 +41,420 @@
 
 @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
 {
-    <govuk-notification-banner>
+    var isSyncStatusMessage =
+        Model.StatusMessage.Contains("queued for sync", StringComparison.OrdinalIgnoreCase) ||
+        Model.StatusMessage.Contains("Password change queued", StringComparison.OrdinalIgnoreCase) ||
+        Model.StatusMessage.Contains("Config var removed", StringComparison.OrdinalIgnoreCase);
+
+    <govuk-notification-banner id="prototype-status-banner"
+                               data-dismiss-when-synced="@(isSyncStatusMessage ? "true" : "false")">
         <govuk-notification-banner-title>Update</govuk-notification-banner-title>
         <p class="govuk-notification-banner__heading">@Model.StatusMessage</p>
     </govuk-notification-banner>
 }
 
-<div class="dfe-c-fe-shell">
+<div class="dfe-c-fe-shell prototype-details">
 
 @await Html.PartialAsync("_PrototypeSwitcherBar")
 
 @await Html.PartialAsync("_PrototypeAppHeader")
 
-<nav class="dfe-c-fe-tabs" id="prototype-section-tabs" aria-label="Prototype sections">
-    <ul class="dfe-c-fe-tabs__list">
-        @foreach (var section in new[] { DetailsModel.PrototypeSection, DetailsModel.GithubSecuritySection, DetailsModel.ContactsSection, DetailsModel.HistorySection, DetailsModel.SettingsSection })
-        {
-            <li class="dfe-c-fe-tabs__item @(Model.ActiveSection == section ? "dfe-c-fe-tabs__item--active" : string.Empty)">
-                <a class="dfe-c-fe-tabs__link" href="@Model.SectionUrl(section)">@Model.TabLabel(section)</a>
-            </li>
-        }
-    </ul>
-</nav>
+<div class="prototype-details__section">
+    @await Html.PartialAsync("_PrototypeSectionHeader", (Model, Model.TabLabel(Model.ActiveSection), Model.SectionDescription(Model.ActiveSection)))
 
-<div class="dfe-c-fe-tab-content">
-        @await Html.PartialAsync("_PrototypeSectionHeader", (Model, Model.TabLabel(Model.ActiveSection), Model.SectionDescription(Model.ActiveSection)))
+    @switch (Model.ActiveSection)
+    {
+        case DetailsModel.PrototypeSection:
+            @await Html.PartialAsync("_PrototypeOverview")
+            break;
 
-        @switch (Model.ActiveSection)
-        {
-            case DetailsModel.PrototypeSection:
-                @await Html.PartialAsync("_PrototypeOverview")
-                break;
-
-            case DetailsModel.GithubSecuritySection:
-                <section class="dfe-c-fe-panel govuk-!-margin-bottom-6">
-                    <div class="dfe-c-fe-panel__header">
-                        <div>
-                            <h2 class="dfe-c-fe-heading govuk-!-margin-bottom-0">Repository and hosting</h2>
-                            <p class="dfe-c-fe-text govuk-!-margin-top-2 govuk-!-margin-bottom-0">
-                                GitHub repository and Azure resources for this prototype.
-                            </p>
-                        </div>
+        case DetailsModel.GithubSecuritySection:
+            <section class="dfe-c-fe-panel govuk-!-margin-bottom-6">
+                <div class="dfe-c-fe-panel__header">
+                    <div>
+                        <h2 class="dfe-c-fe-heading govuk-!-margin-bottom-0">Repository and hosting</h2>
+                        <p class="govuk-body govuk-!-margin-top-2 govuk-!-margin-bottom-0">
+                            GitHub repository and Azure resources for this prototype.
+                        </p>
                     </div>
-                    <dl class="govuk-summary-list govuk-!-margin-bottom-0">
+                </div>
+                <dl class="govuk-summary-list govuk-!-margin-bottom-0">
+                    <div class="govuk-summary-list__row">
+                        <dt class="govuk-summary-list__key">Repository</dt>
+                        <dd class="govuk-summary-list__value">
+                            <a class="govuk-link" href="@Model.Prototype.GitHubRepositoryUrl">@Model.Prototype.GitHubRepositoryUrl</a>
+                        </dd>
+                    </div>
+                    <div class="govuk-summary-list__row">
+                        <dt class="govuk-summary-list__key">Azure resource group</dt>
+                        <dd class="govuk-summary-list__value">@(string.IsNullOrWhiteSpace(Model.Prototype.AzureResourceGroupName) ? "Not provisioned yet" : Model.Prototype.AzureResourceGroupName)</dd>
+                    </div>
+                    <div class="govuk-summary-list__row">
+                        <dt class="govuk-summary-list__key">Azure web app</dt>
+                        <dd class="govuk-summary-list__value">@(string.IsNullOrWhiteSpace(Model.Prototype.AzureWebAppName) ? "Not provisioned yet" : Model.Prototype.AzureWebAppName)</dd>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(Model.RepositoryDeploySnapshot?.Branch))
+                    {
                         <div class="govuk-summary-list__row">
-                            <dt class="govuk-summary-list__key">Repository</dt>
+                            <dt class="govuk-summary-list__key">Deploy branch</dt>
                             <dd class="govuk-summary-list__value">
-                                <a class="govuk-link" href="@Model.Prototype.GitHubRepositoryUrl">@Model.Prototype.GitHubRepositoryUrl</a>
+                                <code>@Model.RepositoryDeploySnapshot.Branch</code>
+                                @if (!string.IsNullOrWhiteSpace(Model.RepositoryDeploySnapshot.HeadSha))
+                                {
+                                    <span> at </span>
+                                    <code>@Model.RepositoryDeploySnapshot.HeadSha[..Math.Min(7, Model.RepositoryDeploySnapshot.HeadSha.Length)]</code>
+                                }
                             </dd>
                         </div>
-                        <div class="govuk-summary-list__row">
-                            <dt class="govuk-summary-list__key">Azure resource group</dt>
-                            <dd class="govuk-summary-list__value">@(string.IsNullOrWhiteSpace(Model.Prototype.AzureResourceGroupName) ? "Not provisioned yet" : Model.Prototype.AzureResourceGroupName)</dd>
-                        </div>
-                        <div class="govuk-summary-list__row">
-                            <dt class="govuk-summary-list__key">Azure web app</dt>
-                            <dd class="govuk-summary-list__value">@(string.IsNullOrWhiteSpace(Model.Prototype.AzureWebAppName) ? "Not provisioned yet" : Model.Prototype.AzureWebAppName)</dd>
-                        </div>
-                    </dl>
-                </section>
+                    }
+                </dl>
+            </section>
 
-                <section class="dfe-c-fe-panel">
-                    <div class="dfe-c-fe-panel__header">
+            @if (Model.HasGitHubRepository && Model.GitHubTokenConfigured)
+            {
+                <section class="dfe-c-fe-panel govuk-!-margin-bottom-6">
+                    <div class="dfe-c-fe-panel__header dfe-c-fe-panel__header--split">
                         <div>
-                            <h2 class="dfe-c-fe-heading govuk-!-margin-bottom-0">Automated deployment</h2>
-                            <p class="dfe-c-fe-text govuk-!-margin-top-2 govuk-!-margin-bottom-0">
-                                @if (Model.GitHubAutoConfigureEnabled)
-                                {
-                                    <text>When Azure hosting is ready, Prototype Manager can commit a GitHub Actions workflow, save the Azure publish profile as a repository secret, and trigger the first deployment automatically.</text>
-                                }
-                                else
-                                {
-                                    <text>Automatic GitHub configuration is disabled. Queue configuration when you are ready.</text>
-                                }
+                            <h2 class="dfe-c-fe-heading govuk-!-margin-bottom-0">GitHub Actions</h2>
+                            <p class="govuk-body govuk-!-margin-top-2 govuk-!-margin-bottom-0">
+                                Recent deploy workflow runs, including any still in progress after local pushes.
                             </p>
                         </div>
+                        <p class="govuk-body govuk-!-margin-bottom-0">
+                            <a class="govuk-link" href="@Model.SectionUrl(DetailsModel.GithubSecuritySection)">Refresh</a>
+                            @if (!string.IsNullOrWhiteSpace(Model.RepositoryDeploySnapshot?.ActionsUrl))
+                            {
+                                <span aria-hidden="true"> · </span>
+                                <a class="govuk-link"
+                                   href="@Model.RepositoryDeploySnapshot.ActionsUrl"
+                                   target="_blank"
+                                   rel="noopener noreferrer">
+                                    Open Actions on GitHub
+                                </a>
+                            }
+                        </p>
                     </div>
 
-                    @if (!Model.GitHubTokenConfigured)
+                    @if (!string.IsNullOrWhiteSpace(Model.RepositoryDeploySnapshot?.ErrorMessage) &&
+                         !(Model.RepositoryDeploySnapshot?.Commits.Any() ?? false) &&
+                         !(Model.RepositoryDeploySnapshot?.WorkflowRuns.Any() ?? false))
                     {
-                        <govuk-warning-text class="govuk-!-margin-top-4">
-                            GitHub deployment automation needs a personal access token. Set <code>GitHub:PersonalAccessToken</code> in <code>appsettings.json</code> or user secrets, then restart the app. In Development, do not leave an empty token in <code>appsettings.Development.json</code> as it overrides the base setting.
+                        <govuk-warning-text>
+                            @Model.RepositoryDeploySnapshot!.ErrorMessage
                         </govuk-warning-text>
                     }
-
-                    @if (Model.LatestGitHubDeploymentJob is not null)
+                    else if (Model.InProgressWorkflowRuns.Any())
                     {
-                        <dl class="govuk-summary-list @(Model.CanConfigureGitHub ? "govuk-!-margin-bottom-4" : "govuk-!-margin-bottom-0")">
-                            <div class="govuk-summary-list__row">
-                                <dt class="govuk-summary-list__key">Deployment configuration</dt>
-                                <dd class="govuk-summary-list__value">
-                                    <span class="@DetailsModel.GetJobStatusClass(Model.LatestGitHubDeploymentJob.Status)">
-                                        @DetailsModel.GetJobStatusLabel(Model.LatestGitHubDeploymentJob.Status)
-                                    </span>
-                                </dd>
+                        <div class="govuk-notification-banner govuk-!-margin-bottom-4" role="region" aria-labelledby="deploy-in-progress-title">
+                            <div class="govuk-notification-banner__header">
+                                <h3 class="govuk-notification-banner__title" id="deploy-in-progress-title">Important</h3>
                             </div>
-                            @if (Model.LatestGitHubDeploymentJob.CompletedAt is not null)
-                            {
-                                <div class="govuk-summary-list__row">
-                                    <dt class="govuk-summary-list__key">Last run</dt>
-                                    <dd class="govuk-summary-list__value">@Model.LatestGitHubDeploymentJob.CompletedAt?.ToString("dd MMM yyyy HH:mm")</dd>
-                                </div>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(Model.LatestGitHubDeploymentJob.ErrorMessage))
-                            {
-                                <div class="govuk-summary-list__row">
-                                    <dt class="govuk-summary-list__key">Details</dt>
-                                    <dd class="govuk-summary-list__value">@Model.LatestGitHubDeploymentJob.ErrorMessage</dd>
-                                </div>
-                            }
-                        </dl>
-                    }
-                    else if (Model.Prototype.Status == PrototypeStatus.Live)
-                    {
-                        <p class="dfe-c-fe-text govuk-!-margin-bottom-@(Model.CanConfigureGitHub ? "4" : "0")">GitHub deployment has not been configured yet.</p>
+                            <div class="govuk-notification-banner__content">
+                                <p class="govuk-notification-banner__heading">
+                                    @Model.InProgressWorkflowRuns.Count deploy workflow@(Model.InProgressWorkflowRuns.Count == 1 ? " is" : "s are") currently running or queued.
+                                </p>
+                            </div>
+                        </div>
                     }
 
-                    @if (Model.CanConfigureGitHub)
+                    @if (Model.RepositoryDeploySnapshot?.WorkflowRuns.Any() == true)
                     {
-                        <form method="post"
-                              asp-page="/Prototypes/ConfigureGithub"
-                              asp-route-id="@Model.Prototype.Id"
-                              class="prototype-action-form processing-trigger govuk-!-margin-bottom-0"
-                              data-processing-title="Configuring GitHub deployment"
-                              data-processing-message="Committing workflow, saving publish profile secret, and triggering deployment.">
-                            <govuk-button class="govuk-button govuk-button--secondary">
-                                @(Model.GitHubDeploymentConfigured ? "Reconfigure GitHub deployment" : "Configure GitHub deployment")
-                            </govuk-button>
-                        </form>
+                        <table class="govuk-table prototype-deploy-table govuk-!-margin-bottom-0">
+                            <thead class="govuk-table__head">
+                                <tr class="govuk-table__row">
+                                    <th scope="col" class="govuk-table__header prototype-deploy-table__status">Status</th>
+                                    <th scope="col" class="govuk-table__header">Details</th>
+                                    <th scope="col" class="govuk-table__header prototype-deploy-table__commit">Commit</th>
+                                    <th scope="col" class="govuk-table__header prototype-deploy-table__when">When</th>
+                                    <th scope="col" class="govuk-table__header prototype-deploy-table__actions">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="govuk-table__body">
+                            @foreach (var run in Model.RepositoryDeploySnapshot.WorkflowRuns)
+                            {
+                                <tr class="govuk-table__row">
+                                    <td class="govuk-table__cell prototype-deploy-table__status">
+                                        <span class="@DetailsModel.GetWorkflowRunBadgeClass(run)">
+                                            @DetailsModel.GetWorkflowRunLabel(run)
+                                        </span>
+                                    </td>
+                                    <td class="govuk-table__cell">
+                                        <span class="prototype-deploy-table__title">@run.DisplayTitle</span>
+                                        @if (!string.IsNullOrWhiteSpace(run.Name) &&
+                                             !string.Equals(run.Name, run.DisplayTitle, StringComparison.Ordinal))
+                                        {
+                                            <span class="prototype-deploy-table__meta">@run.Name</span>
+                                        }
+                                    </td>
+                                    <td class="govuk-table__cell prototype-deploy-table__commit">
+                                        <code>@run.ShortHeadSha</code>
+                                    </td>
+                                    <td class="govuk-table__cell prototype-deploy-table__when">
+                                        @(run.CreatedAt?.ToString("dd MMM yyyy HH:mm") ?? "—")
+                                    </td>
+                                    <td class="govuk-table__cell prototype-deploy-table__actions">
+                                        @if (!string.IsNullOrWhiteSpace(run.HtmlUrl))
+                                        {
+                                            <div class="prototype-deploy-table__action-list">
+                                                <a class="govuk-link"
+                                                   href="@run.HtmlUrl"
+                                                   target="_blank"
+                                                   rel="noopener noreferrer">
+                                                    View<span class="govuk-visually-hidden"> workflow run</span>
+                                                </a>
+                                            </div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    }
+                    else if (string.IsNullOrWhiteSpace(Model.RepositoryDeploySnapshot?.ErrorMessage))
+                    {
+                        <p class="govuk-body govuk-!-margin-bottom-0">No deploy workflow runs found yet.</p>
                     }
                 </section>
 
-                break;
-
-            case DetailsModel.SettingsSection:
-                @await Html.PartialAsync("_PrototypeSettingsPanels")
-
-                @if (Model.CanDeletePrototype)
-                {
-                    <section class="dfe-c-fe-panel dfe-c-fe-panel--danger">
-                        <div class="dfe-c-fe-panel__header">
-                            <div>
-                                <h2 class="dfe-c-fe-heading">Danger zone</h2>
-                                <p class="dfe-c-fe-text">Archive or delete this hosting environment.</p>
-                            </div>
+                <section class="dfe-c-fe-panel govuk-!-margin-bottom-6">
+                    <div class="dfe-c-fe-panel__header dfe-c-fe-panel__header--split">
+                        <div>
+                            <h2 class="dfe-c-fe-heading govuk-!-margin-bottom-0">Repository changes</h2>
+                            <p class="govuk-body govuk-!-margin-top-2 govuk-!-margin-bottom-0">
+                                Recent commits on the deploy branch. Rolling back moves the branch tip and triggers redeploy.
+                            </p>
                         </div>
-                        <div class="prototype-actions dfe-c-fe-actions">
-                            <form method="post" asp-page="/Prototypes/Archive" asp-route-id="@Model.Prototype.Id" class="dfe-c-fe-actions__item">
-                                <govuk-button class="govuk-button govuk-button--secondary">Archive prototype</govuk-button>
-                            </form>
-                            <form method="post"
-                                  asp-page="/Prototypes/Delete"
-                                  asp-route-id="@Model.Prototype.Id"
-                                  id="delete-prototype-form"
-                                  class="processing-trigger"
-                                  data-prototype-name="@Model.Prototype.Name"
-                                  data-deletes-github-repo="@(Model.Prototype.RequiresRepositoryScaffold ? "true" : "false")"
-                                  data-processing-title="Deleting prototype"
-                                  data-processing-message="@(Model.Prototype.RequiresRepositoryScaffold ? "Queuing removal of the Azure hosting environment and GitHub repository. This may take a minute." : "Queuing removal of the hosting environment. This may take a minute.")">
-                                <button type="button"
-                                        class="govuk-button govuk-button--warning"
-                                        id="delete-prototype-open">
-                                    Delete prototype
-                                </button>
-                                @await Html.PartialAsync("_DeletePrototypeModal")
-                            </form>
-                            @if (Model.CanRetry)
+                        @if (!string.IsNullOrWhiteSpace(Model.GitHubRepositoryNormalizedUrl))
+                        {
+                            <p class="govuk-body govuk-!-margin-bottom-0">
+                                <a class="govuk-link"
+                                   href="@Model.GitHubRepositoryNormalizedUrl"
+                                   target="_blank"
+                                   rel="noopener noreferrer">
+                                    Open repository on GitHub
+                                </a>
+                            </p>
+                        }
+                    </div>
+
+                    @if (Model.RepositoryDeploySnapshot?.Commits.Any() == true)
+                    {
+                        <table class="govuk-table prototype-deploy-table govuk-!-margin-bottom-0">
+                            <thead class="govuk-table__head">
+                                <tr class="govuk-table__row">
+                                    <th scope="col" class="govuk-table__header prototype-deploy-table__status">Status</th>
+                                    <th scope="col" class="govuk-table__header">Details</th>
+                                    <th scope="col" class="govuk-table__header prototype-deploy-table__commit">Commit</th>
+                                    <th scope="col" class="govuk-table__header prototype-deploy-table__when">When</th>
+                                    <th scope="col" class="govuk-table__header prototype-deploy-table__actions">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="govuk-table__body">
+                            @foreach (var commit in Model.RepositoryDeploySnapshot.Commits)
                             {
-                                <form method="post" asp-page="/Prototypes/Retry" asp-route-id="@Model.Prototype.Id" class="dfe-c-fe-actions__item processing-trigger">
-                                    <govuk-button class="govuk-button govuk-button--secondary">Retry failed provisioning</govuk-button>
-                                </form>
+                                <tr class="govuk-table__row">
+                                    <td class="govuk-table__cell prototype-deploy-table__status">
+                                        @if (commit.IsHead)
+                                        {
+                                            <span class="dfe-c-fe-badge dfe-c-fe-badge--success">Current</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="govuk-visually-hidden">Earlier commit</span>
+                                            <span aria-hidden="true">—</span>
+                                        }
+                                    </td>
+                                    <td class="govuk-table__cell">
+                                        <span class="prototype-deploy-table__title">@commit.Message</span>
+                                        <span class="prototype-deploy-table__meta">
+                                            @(string.IsNullOrWhiteSpace(commit.AuthorName) ? "Unknown author" : commit.AuthorName)
+                                        </span>
+                                    </td>
+                                    <td class="govuk-table__cell prototype-deploy-table__commit">
+                                        <code>@commit.ShortSha</code>
+                                    </td>
+                                    <td class="govuk-table__cell prototype-deploy-table__when">
+                                        @(commit.CommittedAt?.ToString("dd MMM yyyy HH:mm") ?? "—")
+                                    </td>
+                                    <td class="govuk-table__cell prototype-deploy-table__actions">
+                                        <div class="prototype-deploy-table__action-list">
+                                            @if (!string.IsNullOrWhiteSpace(commit.HtmlUrl))
+                                            {
+                                                <a class="govuk-link"
+                                                   href="@commit.HtmlUrl"
+                                                   target="_blank"
+                                                   rel="noopener noreferrer">
+                                                    View<span class="govuk-visually-hidden"> commit @commit.ShortSha</span>
+                                                </a>
+                                            }
+                                            @if (Model.CanRollbackGitHubCommit && !commit.IsHead)
+                                            {
+                                                <a class="govuk-link dfe-f-rollback-commit-open"
+                                                   href="#"
+                                                   role="button"
+                                                   aria-controls="rollback-commit-modal"
+                                                   data-rollback-sha="@commit.Sha"
+                                                   data-rollback-short-sha="@commit.ShortSha">
+                                                    Roll back<span class="govuk-visually-hidden"> to @commit.ShortSha</span>
+                                                </a>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
                             }
-                        </div>
-                    </section>
+                            </tbody>
+                        </table>
+                    }
+                    else if (string.IsNullOrWhiteSpace(Model.RepositoryDeploySnapshot?.ErrorMessage))
+                    {
+                        <p class="govuk-body govuk-!-margin-bottom-0">No commits found on the deploy branch yet.</p>
+                    }
+                </section>
+            }
+
+            <section class="dfe-c-fe-panel">
+                <div class="dfe-c-fe-panel__header">
+                    <div>
+                        <h2 class="dfe-c-fe-heading govuk-!-margin-bottom-0">Automated deployment</h2>
+                        <p class="govuk-body govuk-!-margin-top-2 govuk-!-margin-bottom-0">
+                            @if (Model.GitHubAutoConfigureEnabled)
+                            {
+                                <text>When Azure hosting is ready, Prototype Manager can commit a GitHub Actions workflow, save the Azure publish profile as a repository secret, and trigger the first deployment automatically.</text>
+                            }
+                            else
+                            {
+                                <text>Automatic GitHub configuration is disabled. Queue configuration when you are ready.</text>
+                            }
+                        </p>
+                    </div>
+                </div>
+
+                @if (!Model.GitHubTokenConfigured)
+                {
+                    <govuk-warning-text class="govuk-!-margin-top-4">
+                        GitHub deployment automation needs a personal access token. Set <code>GitHub:PersonalAccessToken</code> in <code>appsettings.json</code> or user secrets, then restart the app. In Development, do not leave an empty token in <code>appsettings.Development.json</code> as it overrides the base setting.
+                    </govuk-warning-text>
                 }
-                break;
 
-            case DetailsModel.ContactsSection:
-                @await Html.PartialAsync("_PrototypeContactsPanel")
-                break;
+                @if (Model.LatestGitHubDeploymentJob is not null)
+                {
+                    <dl class="govuk-summary-list @(Model.CanConfigureGitHub ? "govuk-!-margin-bottom-4" : "govuk-!-margin-bottom-0")">
+                        <div class="govuk-summary-list__row">
+                            <dt class="govuk-summary-list__key">Deployment configuration</dt>
+                            <dd class="govuk-summary-list__value">
+                                <span class="@DetailsModel.GetJobStatusClass(Model.LatestGitHubDeploymentJob.Status)">
+                                    @DetailsModel.GetJobStatusLabel(Model.LatestGitHubDeploymentJob.Status)
+                                </span>
+                            </dd>
+                        </div>
+                        @if (Model.LatestGitHubDeploymentJob.CompletedAt is not null)
+                        {
+                            <div class="govuk-summary-list__row">
+                                <dt class="govuk-summary-list__key">Last run</dt>
+                                <dd class="govuk-summary-list__value">@Model.LatestGitHubDeploymentJob.CompletedAt?.ToString("dd MMM yyyy HH:mm")</dd>
+                            </div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(Model.LatestGitHubDeploymentJob.ErrorMessage))
+                        {
+                            <div class="govuk-summary-list__row">
+                                <dt class="govuk-summary-list__key">Details</dt>
+                                <dd class="govuk-summary-list__value">@Model.LatestGitHubDeploymentJob.ErrorMessage</dd>
+                            </div>
+                        }
+                    </dl>
+                }
+                else if (Model.Prototype.Status == PrototypeStatus.Live)
+                {
+                    <p class="govuk-body govuk-!-margin-bottom-@(Model.CanConfigureGitHub ? "4" : "0")">GitHub deployment has not been configured yet.</p>
+                }
 
-            case DetailsModel.HistorySection:
-                @await Html.PartialAsync("_PrototypeActivityPanel")
-                break;
-        }
+                @if (Model.CanConfigureGitHub)
+                {
+                    <form method="post"
+                          asp-page="/Prototypes/ConfigureGithub"
+                          asp-route-id="@Model.Prototype.Id"
+                          class="prototype-action-form processing-trigger govuk-!-margin-bottom-0"
+                          data-processing-title="Configuring GitHub deployment"
+                          data-processing-message="Committing workflow, saving publish profile secret, and triggering deployment.">
+                        <govuk-button class="govuk-button govuk-button--secondary">
+                            @(Model.GitHubDeploymentConfigured ? "Reconfigure GitHub deployment" : "Configure GitHub deployment")
+                        </govuk-button>
+                    </form>
+                }
+            </section>
+
+            break;
+
+        case DetailsModel.SettingsSection:
+            @await Html.PartialAsync("_PrototypeSettingsPanels")
+
+            @if (Model.CanDeletePrototype)
+            {
+                <section class="dfe-c-fe-panel dfe-c-fe-panel--danger">
+                    <div class="dfe-c-fe-panel__header">
+                        <div>
+                            <h2 class="dfe-c-fe-heading">Danger zone</h2>
+                            <p class="dfe-c-fe-text">Archive or delete this hosting environment.</p>
+                        </div>
+                    </div>
+                    <div class="prototype-actions dfe-c-fe-actions">
+                        <form method="post" asp-page="/Prototypes/Archive" asp-route-id="@Model.Prototype.Id" class="dfe-c-fe-actions__item">
+                            <govuk-button class="govuk-button govuk-button--secondary">Archive prototype</govuk-button>
+                        </form>
+                        <form method="post"
+                              asp-page="/Prototypes/Delete"
+                              asp-route-id="@Model.Prototype.Id"
+                              id="delete-prototype-form"
+                              class="processing-trigger"
+                              data-prototype-name="@Model.Prototype.Name"
+                              data-deletes-github-repo="@(Model.Prototype.RequiresRepositoryScaffold ? "true" : "false")"
+                              data-processing-title="Deleting prototype"
+                              data-processing-message="@(Model.Prototype.RequiresRepositoryScaffold ? "Queuing removal of Azure hosting. The GitHub repository will be left for manual cleanup." : "Queuing removal of the hosting environment. This may take a minute.")">
+                            <button type="button"
+                                    class="govuk-button govuk-button--warning"
+                                    id="delete-prototype-open">
+                                Delete prototype
+                            </button>
+                            @await Html.PartialAsync("_DeletePrototypeModal")
+                        </form>
+                        @if (Model.CanRetry)
+                        {
+                            <form method="post" asp-page="/Prototypes/Retry" asp-route-id="@Model.Prototype.Id" class="dfe-c-fe-actions__item processing-trigger">
+                                <govuk-button class="govuk-button govuk-button--secondary">Retry failed provisioning</govuk-button>
+                            </form>
+                        }
+                    </div>
+                </section>
+            }
+            break;
+
+        case DetailsModel.ContactsSection:
+            @await Html.PartialAsync("_PrototypeContactsPanel")
+            break;
+
+        case DetailsModel.HistorySection:
+            @await Html.PartialAsync("_PrototypeActivityPanel")
+            break;
+
+        case DetailsModel.InsightsSection:
+            @await Html.PartialAsync("_PrototypeInsightsPanel")
+            break;
+    }
 </div>
+
+@if (Model.CanManageContacts)
+{
+    @await Html.PartialAsync("_PrototypeContactsModals")
+}
 
 @if (Model.CanManage)
 {
     @await Html.PartialAsync("_ChangePasswordModal")
+}
+
+@if (Model.CanRequestHigherPlan || Model.ShowRequestHigherPlanModal)
+{
+    @await Html.PartialAsync("_RequestHigherPlanModal")
 }
 
 @if (Model.CanManage && Model.AvailableBusinessAreas.Any())
@@ -208,15 +462,21 @@
     @await Html.PartialAsync("_ChangeBusinessAreaModal")
 }
 
-@if (Model.CanManage)
+@if (Model.CanAssignCompass)
 {
-    @await Html.PartialAsync("_ChangeExpiryModal")
+    @await Html.PartialAsync("_ChangeCompassWorkItemModal")
+    @await Html.PartialAsync("_ChangeCompassProductModal")
 }
 
 @if (Model.CanManageAppRuntime)
 {
     @await Html.PartialAsync("_StartAppModal")
     @await Html.PartialAsync("_StopAppModal")
+}
+
+@if (Model.CanRollbackGitHubCommit)
+{
+    @await Html.PartialAsync("_RollbackCommitModal")
 }
 
 </div>
@@ -226,5 +486,20 @@
     @if (Model.ActiveSection == DetailsModel.SettingsSection && Model.CanDeletePrototype)
     {
         <script src="~/js/delete-prototype-modal.js" asp-append-version="true"></script>
+    }
+    @if (Model.ShowRequestHigherPlanModal)
+    {
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                var modal = document.getElementById('request-higher-plan-modal');
+                if (modal && typeof modal.showModal === 'function') {
+                    modal.showModal();
+                }
+                var summary = modal && modal.querySelector('.govuk-error-summary');
+                if (summary && typeof summary.focus === 'function') {
+                    summary.focus();
+                }
+            });
+        </script>
     }
 }

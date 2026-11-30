@@ -1,0 +1,38 @@
+@model PrototypeManager.Web.Pages.Prototypes.DetailsModel
+
+<dialog id="rollback-commit-modal"
+        class="dfe-f-modal govuk-!-margin-0"
+        data-module="dfe-f-modal"
+        aria-labelledby="rollback-commit-modal-title"
+        aria-describedby="rollback-commit-modal-description">
+    <div class="dfe-f-modal__panel">
+        <form method="post"
+              asp-page-handler="RollbackCommit"
+              asp-route-id="@Model.Prototype!.Id"
+              class="processing-trigger"
+              data-processing-title="Rolling back deploy"
+              data-processing-message="Moving the branch tip and triggering redeploy. This can take up to 5 minutes.">
+            <header class="dfe-f-modal__header">
+                <h2 class="govuk-heading-m dfe-f-modal__title" id="rollback-commit-modal-title">Roll back</h2>
+                <button type="button" class="dfe-f-modal__close" data-dfe-modal-close aria-label="Close">
+                    <span class="dfe-f-modal__close-x" aria-hidden="true">x</span>
+                </button>
+            </header>
+            <div class="dfe-f-modal__body" id="rollback-commit-modal-description">
+                <p class="govuk-body">
+                    Are you sure you want to rollback?
+                    This can take up to 5 mins.
+                </p>
+                <p class="govuk-body govuk-!-margin-bottom-0">
+                    Deploy branch will move to
+                    <code id="rollback-commit-short-sha">—</code>.
+                </p>
+                <input type="hidden" name="RollbackCommitSha" id="rollback-commit-sha" value="" />
+            </div>
+            <footer class="dfe-f-modal__footer">
+                <button type="submit" class="govuk-button govuk-button--warning">Roll back</button>
+                <button type="button" class="govuk-button govuk-button--secondary" data-dfe-modal-close>Cancel</button>
+            </footer>
+        </form>
+    </div>
+</dialog>

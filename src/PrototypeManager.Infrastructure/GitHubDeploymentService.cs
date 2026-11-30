@@ -22,16 +22,19 @@ internal sealed class GitHubDeploymentService(
     IDeploymentWorkflowGenerator workflowGenerator,
     IPrototypeSiteVerifier prototypeSiteVerifier,
     IAuditService auditService,
-    IOptions<GitHubOptions> githubOptions,
+    IOptionsMonitor<GitHubOptions> githubOptions,
     IOptions<ProvisioningOptions> provisioningOptions,
     ILogger<GitHubDeploymentService> logger) : IGitHubDeploymentService
 {
-    private readonly GitHubOptions _githubOptions = githubOptions.Value;
+    private GitHubOptions GitHub => githubOptions.CurrentValue;
     private readonly ProvisioningOptions _provisioningOptions = provisioningOptions.Value;
 
     public async Task<GitHubDeploymentResult> ConfigureAsync(Prototype prototype, CancellationToken cancellationToken = default)
     {
-        _ = gitHubApiClient.RequireToken();
+        // Mint a fresh installation token so recently accepted App permissions (e.g. Secrets: write) apply.
+        _ = await gitHubApiClient.GetAccessTokenAsync(
+            forceRefresh: GitHub.HasGitHubAppCredentials,
+            cancellationToken);
 
         if (string.IsNullOrWhiteSpace(prototype.AzureWebAppName) ||
             string.IsNullOrWhiteSpace(prototype.AzureResourceGroupName))
@@ -42,23 +45,33 @@ internal sealed class GitHubDeploymentService(
         await gitHubAccessValidator.ValidateForRepositoryAsync(prototype.GitHubRepositoryUrl, cancellationToken);
 
         var (owner, repository) = GitHubRepositoryValidator.ParseRepositoryUrl(prototype.GitHubRepositoryUrl);
-        var (_, workflowBranch) = await GitHubRepositoryMetadata.ResolveWorkflowBranchAsync(
+
+        // Re-apply on configure/retry so repos scaffolded before collaborator support still get access.
+        await GitHubRepositoryCollaboratorAssigner.AssignConfiguredAsync(
             gitHubApiClient,
-            _githubOptions,
+            GitHub,
+            logger,
             owner,
             repository,
             cancellationToken);
 
-        if (!string.Equals(workflowBranch, _githubOptions.WorkflowBranch, StringComparison.OrdinalIgnoreCase))
+        var (_, workflowBranch) = await GitHubRepositoryMetadata.ResolveWorkflowBranchAsync(
+            gitHubApiClient,
+            GitHub,
+            owner,
+            repository,
+            cancellationToken);
+
+        if (!string.Equals(workflowBranch, GitHub.WorkflowBranch, StringComparison.OrdinalIgnoreCase))
         {
             logger.LogInformation(
                 "Using GitHub branch {WorkflowBranch} for prototype {PrototypeId} (configured branch {ConfiguredBranch} was not found).",
                 workflowBranch,
                 prototype.Id,
-                _githubOptions.WorkflowBranch);
+                GitHub.WorkflowBranch);
         }
 
-        var workflowPath = $".github/workflows/{_githubOptions.WorkflowFileName}";
+        var workflowPath = $".github/workflows/{GitHub.WorkflowFileName}";
         var workflowContent = workflowGenerator.Generate(
             prototype,
             new DeploymentWorkflowOptions { UsePublishProfile = true });
@@ -74,14 +87,14 @@ internal sealed class GitHubDeploymentService(
         await UpsertRepositorySecretAsync(
             owner,
             repository,
-            _githubOptions.PublishProfileSecretName,
+            GitHub.PublishProfileSecretName,
             publishProfile,
             cancellationToken);
 
         var commitUrl = await UpsertWorkflowFileAsync(
             owner,
             repository,
-            workflowBranch ?? _githubOptions.WorkflowBranch,
+            workflowBranch ?? GitHub.WorkflowBranch,
             workflowPath,
             workflowContent,
             cancellationToken);
@@ -95,12 +108,14 @@ internal sealed class GitHubDeploymentService(
 
         string? workflowRunUrl = null;
 
-        if (_githubOptions.TriggerInitialDeployment)
+        if (GitHub.TriggerInitialDeployment)
         {
-            workflowRunUrl = await TriggerWorkflowAsync(
+            // Committing the workflow to the default branch already triggers on: push.
+            // Only fall back to workflow_dispatch when that push run does not appear.
+            workflowRunUrl = await EnsureInitialWorkflowRunAsync(
                 owner,
                 repository,
-                workflowBranch ?? _githubOptions.WorkflowBranch,
+                workflowBranch ?? GitHub.WorkflowBranch,
                 cancellationToken);
 
             await ProvisioningTaskRecorder.RecordCompletedAsync(
@@ -124,7 +139,7 @@ internal sealed class GitHubDeploymentService(
             WorkflowFilePath = workflowPath,
             CommitUrl = commitUrl,
             WorkflowRunUrl = workflowRunUrl,
-            Message = _githubOptions.TriggerInitialDeployment
+            Message = GitHub.TriggerInitialDeployment
                 ? "GitHub workflow committed, publish profile secret saved, initial deployment triggered, and prototype URL verified."
                 : "GitHub workflow committed and publish profile secret saved."
         };
@@ -160,7 +175,7 @@ internal sealed class GitHubDeploymentService(
         string workflowContent,
         CancellationToken cancellationToken)
     {
-        var baseUrl = _githubOptions.ApiBaseUrl.TrimEnd('/');
+        var baseUrl = GitHub.ApiBaseUrl.TrimEnd('/');
         var encodedPath = Uri.EscapeDataString(workflowPath);
         var existingSha = await GetExistingFileShaAsync(
             baseUrl,
@@ -239,7 +254,7 @@ internal sealed class GitHubDeploymentService(
         string secretValue,
         CancellationToken cancellationToken)
     {
-        var baseUrl = _githubOptions.ApiBaseUrl.TrimEnd('/');
+        var baseUrl = GitHub.ApiBaseUrl.TrimEnd('/');
         using var keyResponse = await gitHubApiClient.SendAsync(
             HttpMethod.Get,
             $"{baseUrl}/repos/{owner}/{repository}/actions/secrets/public-key",
@@ -283,33 +298,149 @@ internal sealed class GitHubDeploymentService(
         return Convert.ToBase64String(encrypted);
     }
 
-    private async Task<string?> TriggerWorkflowAsync(
+    private async Task<string?> EnsureInitialWorkflowRunAsync(
         string owner,
         string repository,
         string workflowBranch,
         CancellationToken cancellationToken)
     {
-        var baseUrl = _githubOptions.ApiBaseUrl.TrimEnd('/');
-        var payload = JsonSerializer.Serialize(new { @ref = workflowBranch });
-        using var requestContent = new StringContent(payload, Encoding.UTF8, "application/json");
+        var actionsUrl = $"https://github.com/{owner}/{repository}/actions";
 
+        // Give the push-triggered run a moment to appear before dispatching a second one.
+        for (var attempt = 1; attempt <= 6; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var pushRunUrl = await FindRecentPushWorkflowRunUrlAsync(
+                owner,
+                repository,
+                workflowBranch,
+                cancellationToken);
+            if (!string.IsNullOrWhiteSpace(pushRunUrl))
+            {
+                logger.LogInformation(
+                    "Using push-triggered GitHub Actions run for {Owner}/{Repository}; skipping workflow_dispatch.",
+                    owner,
+                    repository);
+                return pushRunUrl;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(2 * attempt), cancellationToken);
+        }
+
+        logger.LogInformation(
+            "No push-triggered deploy run found for {Owner}/{Repository}; falling back to workflow_dispatch.",
+            owner,
+            repository);
+
+        return await TriggerWorkflowDispatchAsync(owner, repository, workflowBranch, cancellationToken)
+               ?? actionsUrl;
+    }
+
+    private async Task<string?> FindRecentPushWorkflowRunUrlAsync(
+        string owner,
+        string repository,
+        string workflowBranch,
+        CancellationToken cancellationToken)
+    {
+        var baseUrl = GitHub.ApiBaseUrl.TrimEnd('/');
+        var workflowFile = Uri.EscapeDataString(GitHub.WorkflowFileName);
         using var response = await gitHubApiClient.SendAsync(
-            HttpMethod.Post,
-            $"{baseUrl}/repos/{owner}/{repository}/actions/workflows/{Uri.EscapeDataString(_githubOptions.WorkflowFileName)}/dispatches",
-            requestContent,
-            cancellationToken);
+            HttpMethod.Get,
+            $"{baseUrl}/repos/{owner}/{repository}/actions/workflows/{workflowFile}/runs?per_page=5&branch={Uri.EscapeDataString(workflowBranch)}&event=push",
+            cancellationToken: cancellationToken);
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
 
         if (!response.IsSuccessStatusCode)
         {
+            return null;
+        }
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        if (!document.RootElement.TryGetProperty("workflow_runs", out var runs) ||
+            runs.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var cutoff = DateTimeOffset.UtcNow.AddMinutes(-15);
+        foreach (var run in runs.EnumerateArray())
+        {
+            if (run.TryGetProperty("created_at", out var createdElement) &&
+                createdElement.ValueKind == JsonValueKind.String &&
+                DateTimeOffset.TryParse(createdElement.GetString(), out var createdAt) &&
+                createdAt < cutoff)
+            {
+                continue;
+            }
+
+            if (run.TryGetProperty("html_url", out var htmlUrl) &&
+                htmlUrl.ValueKind == JsonValueKind.String)
+            {
+                var url = htmlUrl.GetString();
+                if (!string.IsNullOrWhiteSpace(url))
+                {
+                    return url;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<string?> TriggerWorkflowDispatchAsync(
+        string owner,
+        string repository,
+        string workflowBranch,
+        CancellationToken cancellationToken)
+    {
+        var baseUrl = GitHub.ApiBaseUrl.TrimEnd('/');
+        var dispatchUrl =
+            $"{baseUrl}/repos/{owner}/{repository}/actions/workflows/{Uri.EscapeDataString(GitHub.WorkflowFileName)}/dispatches";
+
+        // GitHub often returns 404 for a few seconds after the workflow file is first committed.
+        const int maxAttempts = 8;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var payload = JsonSerializer.Serialize(new { @ref = workflowBranch });
+            using var requestContent = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var response = await gitHubApiClient.SendAsync(
+                HttpMethod.Post,
+                dispatchUrl,
+                requestContent,
+                cancellationToken);
+
+            if (response.IsSuccessStatusCode)
+            {
+                return $"https://github.com/{owner}/{repository}/actions";
+            }
+
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var retryable = response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict;
+
             logger.LogWarning(
-                "GitHub workflow dispatch failed for {Owner}/{Repository}: {StatusCode} {Body}",
+                "GitHub workflow dispatch attempt {Attempt}/{MaxAttempts} failed for {Owner}/{Repository}: {StatusCode} {Body}",
+                attempt,
+                maxAttempts,
                 owner,
                 repository,
                 (int)response.StatusCode,
                 body);
 
-            return null;
+            if (!retryable || attempt == maxAttempts)
+            {
+                // Push may still have triggered the workflow; continue to site verification.
+                return $"https://github.com/{owner}/{repository}/actions";
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(2 * attempt), cancellationToken);
         }
 
         return $"https://github.com/{owner}/{repository}/actions";

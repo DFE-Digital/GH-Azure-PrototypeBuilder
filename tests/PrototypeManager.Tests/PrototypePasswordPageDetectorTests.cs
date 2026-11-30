@@ -34,6 +34,22 @@ public sealed class PrototypePasswordPageDetectorTests
     }
 
     [Fact]
+    public void PrototypeSiteChecker_ReturnsLiveForCurrentKitResearchPasswordPage()
+    {
+        const string html = """
+            <html><body>
+              <title>Sign in - GOV.UK Prototype Kit</title>
+              <h1>This is a prototype used for research</h1>
+              <form action="/manage-prototype/password" method="post">
+                <input name="password" type="password" />
+              </form>
+            </body></html>
+            """;
+
+        Assert.Equal(PrototypeSiteCheckResult.Live, PrototypeSiteChecker.Check(html, responseAvailable: true));
+    }
+
+    [Fact]
     public void PrototypeSiteChecker_ReturnsMissingPasswordPageForDeployedHomepageWithoutGate()
     {
         const string html = "<html><body><h1>Teacher contacts</h1></body></html>";
