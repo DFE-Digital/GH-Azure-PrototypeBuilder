@@ -22,6 +22,7 @@ public sealed class ScaffoldProvisioningSecretTests
         var prototype = await fixture.PrototypeService.CreateScaffoldedAsync(
             new CreateScaffoldedPrototypeRequest
             {
+                ProductName = "Secret flow proto",
                 AppName = "secret-flow-proto",
                 BusinessAreaId = TestBusinessAreaId,
                 GitHubOrganisation = "department-for-education",

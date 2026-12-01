@@ -108,7 +108,10 @@ internal sealed class PrototypeService(
             throw new ValidationException("Select a valid business area.");
         }
 
-        var appName = SlugGenerator.NormaliseAppName(request.AppName);
+        var productName = request.ProductName.Trim();
+        var appName = string.IsNullOrWhiteSpace(request.AppName)
+            ? SlugGenerator.NormaliseAppName(productName)
+            : SlugGenerator.NormaliseAppName(request.AppName);
         SlugGenerator.ValidateAppName(appName);
         var organisation = request.GitHubOrganisation.Trim();
         await githubOrganisationService.ValidateOwnerAsync(organisation);
@@ -134,10 +137,10 @@ internal sealed class PrototypeService(
 
         var prototype = new Prototype
         {
-            Name = appName,
+            Name = productName,
             Slug = appName,
             BusinessAreaId = businessArea.Id,
-            ServiceName = repositoryName,
+            ServiceName = productName,
             Team = businessArea.Name,
             Directorate = string.Empty,
             OwnerEmail = actorEmail.Trim(),
@@ -1399,8 +1402,7 @@ internal sealed class PrototypeService(
             var existsLocally = await dbContext.Prototypes.AsNoTracking()
                 .AnyAsync(prototype =>
                     prototype.Status != PrototypeStatus.Deleted &&
-                    (prototype.GitHubRepositoryUrl == repositoryUrl ||
-                     prototype.ServiceName == repositoryName));
+                    prototype.GitHubRepositoryUrl == repositoryUrl);
 
             if (existsLocally)
             {

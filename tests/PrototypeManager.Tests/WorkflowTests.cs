@@ -44,6 +44,7 @@ public sealed class WorkflowTests
         var prototype = await fixture.PrototypeService.CreateScaffoldedAsync(
             new CreateScaffoldedPrototypeRequest
             {
+                ProductName = "New kit proto",
                 AppName = "new-kit-proto",
                 BusinessAreaId = TestBusinessAreaId,
                 GitHubOrganisation = "department-for-education",
@@ -61,10 +62,13 @@ public sealed class WorkflowTests
             .ToList();
 
         Assert.True(storedPrototype.RequiresRepositoryScaffold);
+        Assert.Equal("New kit proto", storedPrototype.Name);
+        Assert.Equal("New kit proto", storedPrototype.ServiceName);
+        Assert.Equal("new-kit-proto", storedPrototype.Slug);
         Assert.Equal(PrototypeBranding.GovUk, storedPrototype.Branding);
         Assert.Equal(string.Empty, storedPrototype.ScaffoldPages);
         Assert.Matches(
-            @"^https://github\.com/department-for-education/prototype-[a-z0-9]{4}-new-kit-proto$",
+            @"^https://github\.com/department-for-education/pt-[a-z0-9]{2}-new-kit-proto$",
             storedPrototype.GitHubRepositoryUrl);
         Assert.Single(jobs);
         Assert.Equal(ProvisioningJobType.ScaffoldGitHubRepository, jobs[0].Type);
@@ -79,6 +83,7 @@ public sealed class WorkflowTests
         var prototype = await fixture.PrototypeService.CreateScaffoldedAsync(
             new CreateScaffoldedPrototypeRequest
             {
+                ProductName = "Branded kit proto",
                 AppName = "branded-kit-proto",
                 BusinessAreaId = TestBusinessAreaId,
                 GitHubOrganisation = "department-for-education",
@@ -112,6 +117,7 @@ public sealed class WorkflowTests
         var prototype = await fixture.PrototypeService.CreateScaffoldedAsync(
             new CreateScaffoldedPrototypeRequest
             {
+                ProductName = "Queued hosting proto",
                 AppName = "queued-hosting-proto",
                 BusinessAreaId = TestBusinessAreaId,
                 GitHubOrganisation = "department-for-education",

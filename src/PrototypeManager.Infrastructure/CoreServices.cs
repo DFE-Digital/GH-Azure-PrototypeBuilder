@@ -55,9 +55,28 @@ internal sealed partial class CostControlPolicy(IOptions<CostControlOptions> opt
             throw new ValidationException("Complete all required fields before creating a prototype.");
         }
 
+        if (string.IsNullOrWhiteSpace(request.ProductName))
+        {
+            throw new ValidationException("Enter a product name.");
+        }
+
+        request.ProductName = request.ProductName.Trim();
+        if (request.ProductName.Length > 120)
+        {
+            throw new ValidationException("Product name must be 120 characters or fewer.");
+        }
+
         try
         {
-            request.AppName = SlugGenerator.NormaliseAppName(request.AppName);
+            if (string.IsNullOrWhiteSpace(request.AppName))
+            {
+                request.AppName = SlugGenerator.NormaliseAppName(request.ProductName);
+            }
+            else
+            {
+                request.AppName = SlugGenerator.NormaliseAppName(request.AppName);
+            }
+
             SlugGenerator.ValidateAppName(request.AppName);
         }
         catch (ArgumentException exception)

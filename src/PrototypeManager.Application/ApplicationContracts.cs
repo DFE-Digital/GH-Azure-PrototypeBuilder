@@ -317,6 +317,7 @@ public sealed class CreatePrototypeRequest
 
 public sealed class CreateScaffoldedPrototypeRequest
 {
+    public string ProductName { get; set; } = string.Empty;
     public string AppName { get; set; } = string.Empty;
     public Guid BusinessAreaId { get; set; }
     public string GitHubOrganisation { get; set; } = string.Empty;

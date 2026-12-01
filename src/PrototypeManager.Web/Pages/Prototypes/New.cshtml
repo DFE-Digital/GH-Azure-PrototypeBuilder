@@ -170,11 +170,12 @@
 
   const normaliseAppName = (value) => {
     let text = String(value || '').trim().toLowerCase();
-    // Drop the DfE convention prefix (prototype-{area}-) then any remaining "prototype" segments.
+    // Drop managed-repo prefixes (pt-xx- / legacy prototype-xxxx-) then any remaining "prototype" segments.
+    text = text.replace(/^pt-[a-z0-9]+-/, '');
     text = text.replace(/^prototype-[a-z0-9]+-/, '');
     text = text
       .split(/[-_\s.]+/)
-      .filter((part) => part && part !== 'prototype')
+      .filter((part) => part && part !== 'prototype' && part !== 'pt')
       .join('-');
     let result = '';
     let previousHyphen = false;

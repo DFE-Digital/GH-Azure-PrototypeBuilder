@@ -66,11 +66,23 @@ public sealed class SlugGeneratorTests
     }
 
     [Fact]
-    public void CreateRepositoryName_UsesPrototypePrefixAndSuffix()
+    public void CreateRepositoryName_UsesPtPrefixAndShortSuffix()
     {
-        var name = PrototypeRepositoryNaming.CreateRepositoryName("teacher-contacts", "a1b2");
+        var name = PrototypeRepositoryNaming.CreateRepositoryName("teacher-contacts", "a1");
 
-        Assert.Equal("prototype-a1b2-teacher-contacts", name);
+        Assert.Equal("pt-a1-teacher-contacts", name);
         Assert.True(name.Length <= PrototypeRepositoryNaming.GitHubRepositoryNameMaxLength);
+    }
+
+    [Fact]
+    public void AppNameMaxLength_FitsUnderGitHubRepositoryLimit()
+    {
+        Assert.Equal(74, SlugGenerator.AppNameMaxLength);
+        Assert.Equal(
+            PrototypeRepositoryNaming.GitHubRepositoryNameMaxLength,
+            PrototypeRepositoryNaming.Prefix.Length
+            + PrototypeRepositoryNaming.RandomSuffixLength
+            + 1
+            + SlugGenerator.AppNameMaxLength);
     }
 }

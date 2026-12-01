@@ -8,6 +8,7 @@
 
     bool HasError(string key) => ViewData.ModelState[key]?.Errors.Count > 0;
     var organisationHasError = HasError("Input.GitHubOrganisation");
+    var productNameHasError = HasError("Input.ProductName");
     var appNameHasError = HasError("Input.AppName");
     var compassWorkItemHasError = HasError("Input.CompassWorkItemId");
     var compassProductHasError = HasError("Input.CompassProductId");
@@ -94,11 +95,28 @@
                 }
             }
 
+            <div class="govuk-form-group @(productNameHasError ? "govuk-form-group--error" : null)">
+                <label class="govuk-label" asp-for="Input.ProductName"></label>
+                <span class="govuk-hint">
+                    Shown in your prototype as the service name from the start.
+                    For example, your repository name might be <code>school-transport</code> but your product name could be
+                    “Apply for free school transport”.
+                </span>
+                <span class="govuk-error-message" asp-validation-for="Input.ProductName"></span>
+                <input class="govuk-input @(productNameHasError ? "govuk-input--error" : null)"
+                       asp-for="Input.ProductName"
+                       id="prototype-product-name"
+                       maxlength="120"
+                       autocomplete="off" />
+            </div>
+
             <div class="govuk-form-group @(appNameHasError ? "govuk-form-group--error" : null)">
                 <label class="govuk-label" asp-for="Input.AppName"></label>
                 <span class="govuk-hint">
-                    Must start with a letter. Spaces become hyphens. Use lowercase letters, numbers and hyphens only — max @SlugGenerator.AppNameMaxLength characters.
-                    For example, <code>ey-training</code> or <code>teacher vacancies</code>. Do not include "prototype" in the name.
+                    A unique name for your GitHub repository and Azure app instance.
+                    Generated from the product name (no spaces — hyphens instead). Must start with a letter.
+                    Lowercase letters, numbers and hyphens only — max @SlugGenerator.AppNameMaxLength characters.
+                    Do not include “prototype” in the name.
                 </span>
                 <span class="govuk-error-message" asp-validation-for="Input.AppName"></span>
                 <input class="govuk-input govuk-input--width-20 @(appNameHasError ? "govuk-input--error" : null)"
@@ -118,7 +136,7 @@
                 </p>
                 <p class="govuk-body-s govuk-!-margin-bottom-0" id="repository-name-preview-note">
                     <span class="govuk-visually-hidden" id="repository-name-preview">@Model.RepositoryNamePreview</span>
-                    <code>xxxx</code> is replaced with a random string.
+                    <code>@PrototypeRepositoryNaming.PreviewSuffix</code> is replaced with a random string.
                 </p>
             </div>
 
@@ -318,6 +336,7 @@
 
 <script>
 (() => {
+  const productNameInput = document.getElementById('prototype-product-name');
   const appNameInput = document.getElementById('prototype-app-name');
   const urlPreview = document.getElementById('repository-url-preview');
   const orgSelect = document.getElementById('Input_GitHubOrganisation');
@@ -327,6 +346,7 @@
   }
 
   const maxLength = Number(appNameInput.getAttribute('data-app-name-max-length') || '25');
+  let repoNameEditedManually = false;
 
   // While typing, keep a trailing hyphen so spaces/hyphens are not wiped mid-word.
   const normalise = (value, { allowTrailingHyphen = false } = {}) => {
@@ -379,36 +399,77 @@
     return 'DFE-Digital';
   };
 
-  const applyValue = (normalised) => {
-    if (appNameInput.value !== normalised) {
-      const start = appNameInput.selectionStart;
-      appNameInput.value = normalised;
-      if (typeof start === 'number') {
-        appNameInput.setSelectionRange(Math.min(start, normalised.length), Math.min(start, normalised.length));
-      }
-    }
-
+  const updatePreview = (normalised) => {
     const previewName = normalised.replace(/-+$/g, '');
     const repoName = previewName
-      ? ('prototype-xxxx-' + previewName)
-      : 'prototype-xxxx-';
+      ? ('pt-xx-' + previewName)
+      : 'pt-xx-';
     urlPreview.textContent = 'https://github.com/' + selectedOrganisation() + '/' + repoName;
   };
 
-  const updateWhileTyping = () => {
-    applyValue(normalise(appNameInput.value, { allowTrailingHyphen: true }));
+  const applyRepoValue = (normalised, { preserveCaret = false } = {}) => {
+    if (appNameInput.value !== normalised) {
+      if (preserveCaret) {
+        const start = appNameInput.selectionStart;
+        appNameInput.value = normalised;
+        if (typeof start === 'number') {
+          appNameInput.setSelectionRange(Math.min(start, normalised.length), Math.min(start, normalised.length));
+        }
+      } else {
+        appNameInput.value = normalised;
+      }
+    }
+
+    updatePreview(normalised);
   };
 
-  const finalise = () => {
-    applyValue(normalise(appNameInput.value, { allowTrailingHyphen: false }));
+  const syncFromProductName = ({ allowTrailingHyphen = false } = {}) => {
+    if (repoNameEditedManually || !productNameInput) {
+      updatePreview(normalise(appNameInput.value, { allowTrailingHyphen: false }));
+      return;
+    }
+
+    applyRepoValue(normalise(productNameInput.value, { allowTrailingHyphen }));
   };
 
-  appNameInput.addEventListener('input', updateWhileTyping);
-  appNameInput.addEventListener('blur', finalise);
-  appNameInput.form?.addEventListener('submit', finalise);
-  if (orgSelect) {
-    orgSelect.addEventListener('change', updateWhileTyping);
+  const updateRepoWhileTyping = () => {
+    repoNameEditedManually = true;
+    applyRepoValue(normalise(appNameInput.value, { allowTrailingHyphen: true }), { preserveCaret: true });
+  };
+
+  const finaliseRepo = () => {
+    applyRepoValue(normalise(appNameInput.value, { allowTrailingHyphen: false }), { preserveCaret: true });
+  };
+
+  if (productNameInput) {
+    productNameInput.addEventListener('input', () => syncFromProductName({ allowTrailingHyphen: true }));
+    productNameInput.addEventListener('blur', () => syncFromProductName({ allowTrailingHyphen: false }));
   }
-  updateWhileTyping();
+
+  appNameInput.addEventListener('input', updateRepoWhileTyping);
+  appNameInput.addEventListener('blur', finaliseRepo);
+  appNameInput.form?.addEventListener('submit', () => {
+    if (!repoNameEditedManually && productNameInput) {
+      syncFromProductName({ allowTrailingHyphen: false });
+    } else {
+      finaliseRepo();
+    }
+  });
+  if (orgSelect) {
+    orgSelect.addEventListener('change', () => updatePreview(normalise(appNameInput.value, { allowTrailingHyphen: false })));
+  }
+
+  if (productNameInput && !appNameInput.value && productNameInput.value) {
+    syncFromProductName({ allowTrailingHyphen: false });
+  } else if (productNameInput && appNameInput.value &&
+             appNameInput.value === normalise(productNameInput.value, { allowTrailingHyphen: false })) {
+    repoNameEditedManually = false;
+    updatePreview(appNameInput.value);
+  } else if (appNameInput.value) {
+    repoNameEditedManually = true;
+    updatePreview(appNameInput.value);
+  } else {
+    syncFromProductName({ allowTrailingHyphen: false });
+  }
 })();
 </script>

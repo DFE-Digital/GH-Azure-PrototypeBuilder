@@ -139,7 +139,7 @@ internal sealed class GitHubRepositoryScaffoldService(
 
         PrototypeJourneyScaffold.ApplyOptions(
             files,
-            prototype.Name,
+            string.IsNullOrWhiteSpace(prototype.ServiceName) ? prototype.Name : prototype.ServiceName,
             prototype.Branding,
             PrototypeScaffoldPages.Parse(prototype.ScaffoldPages));
 

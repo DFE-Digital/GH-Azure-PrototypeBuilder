@@ -134,7 +134,11 @@ public static partial class SlugGenerator
         return slug[..maxLength].Trim('-');
     }
 
-    public const int AppNameMaxLength = 25;
+    /// <summary>
+    /// Max length for the user-entered repository slug (fits under
+    /// <see cref="PrototypeRepositoryNaming.GitHubRepositoryNameMaxLength"/> with the pt-xx- prefix).
+    /// </summary>
+    public const int AppNameMaxLength = 74;
 
     private static readonly Regex AppNameRegex = AppNamePattern();
 
@@ -216,9 +220,12 @@ public static partial class SlugGenerator
 
 public static class PrototypeRepositoryNaming
 {
-    public const string Prefix = "prototype-";
-    public const int RandomSuffixLength = 4;
-    public const int GitHubRepositoryNameMaxLength = 100;
+    public const string Prefix = "pt-";
+    public const int RandomSuffixLength = 2;
+    public const int GitHubRepositoryNameMaxLength = 80;
+    // pt- (3) + xx (2) + hyphen (1) + slug; keep in sync with SlugGenerator.AppNameMaxLength.
+    public const int MaxAppNameLength = 74;
+    public static readonly string PreviewSuffix = new('x', RandomSuffixLength);
 
     private const string Alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -231,7 +238,7 @@ public static class PrototypeRepositoryNaming
 
         if (suffix.Length != RandomSuffixLength || suffix.Any(character => !char.IsAsciiLetterOrDigit(character)))
         {
-            throw new ArgumentException("Repository suffix must be 4 alphanumeric characters.");
+            throw new ArgumentException($"Repository suffix must be {RandomSuffixLength} alphanumeric characters.");
         }
 
         var repositoryName = $"{Prefix}{suffix}-{appName.Trim().ToLowerInvariant()}";
@@ -242,6 +249,14 @@ public static class PrototypeRepositoryNaming
         }
 
         return repositoryName;
+    }
+
+    public static string CreatePreviewRepositoryName(string? appName)
+    {
+        var slug = string.IsNullOrWhiteSpace(appName) ? string.Empty : appName.Trim();
+        return string.IsNullOrEmpty(slug)
+            ? $"{Prefix}{PreviewSuffix}-"
+            : $"{Prefix}{PreviewSuffix}-{slug}";
     }
 
     public static string CreateRandomSuffix()

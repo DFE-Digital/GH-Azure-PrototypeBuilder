@@ -95,12 +95,12 @@
 
                 <dl class="govuk-summary-list govuk-!-margin-bottom-0">
                     <div class="govuk-summary-list__row">
-                        <dt class="govuk-summary-list__key">Prototype app name</dt>
-                        <dd class="govuk-summary-list__value">@Model.Prototype.Name</dd>
+                        <dt class="govuk-summary-list__key">Product name</dt>
+                        <dd class="govuk-summary-list__value">@(string.IsNullOrWhiteSpace(Model.Prototype.ServiceName) ? Model.Prototype.Name : Model.Prototype.ServiceName)</dd>
                     </div>
                     <div class="govuk-summary-list__row">
-                        <dt class="govuk-summary-list__key">Project</dt>
-                        <dd class="govuk-summary-list__value">@Model.Prototype.ServiceName</dd>
+                        <dt class="govuk-summary-list__key">Repository name</dt>
+                        <dd class="govuk-summary-list__value">@Model.Prototype.Slug</dd>
                     </div>
                     <div class="govuk-summary-list__row">
                         <dt class="govuk-summary-list__key">Business area</dt>

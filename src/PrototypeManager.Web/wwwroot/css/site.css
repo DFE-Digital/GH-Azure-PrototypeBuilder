@@ -845,10 +845,16 @@ body.app-help-open {
 }
 
 .gs-diagram__node-title,
-.gs-diagram__step-title,
 .gs-diagram__lane-label {
   font-family: "GDS Transport", arial, sans-serif;
   font-size: 14px;
+  font-weight: 700;
+  fill: #0b0c0c;
+}
+
+.gs-diagram__step-title {
+  font-family: "GDS Transport", arial, sans-serif;
+  font-size: 12px;
   font-weight: 700;
   fill: #0b0c0c;
 }
@@ -865,7 +871,7 @@ body.app-help-open {
 .gs-diagram__flow-label,
 .gs-diagram__tiny {
   font-family: "GDS Transport", arial, sans-serif;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 400;
   fill: #505a5f;
 }
@@ -4101,26 +4107,6 @@ body.app-help-open {
   margin-bottom: 0.75rem;
   padding: 1rem 1.125rem;
   position: relative;
-}
-
-.setup-task-list__item:not(:last-child)::after {
-  background: var(--dfe-c-fe-border);
-  bottom: -0.75rem;
-  content: "";
-  height: 0.75rem;
-  left: calc(1.125rem + 1.375rem - 1px);
-  position: absolute;
-  top: calc(1rem + 2.75rem);
-  width: 2px;
-  z-index: 0;
-}
-
-.setup-task-list__item--completed:not(:last-child)::after {
-  background: var(--dfe-c-fe-success-border);
-}
-
-.setup-task-list__item--inprogress:not(:last-child)::after {
-  background: linear-gradient(180deg, var(--dfe-c-fe-info-border) 0%, var(--dfe-c-fe-border) 100%);
 }
 
 .setup-task-list__item:last-child {

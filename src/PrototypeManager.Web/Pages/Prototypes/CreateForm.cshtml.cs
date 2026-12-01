@@ -70,11 +70,24 @@ public sealed class CreateFormModel(
     {
         await LoadPageDataAsync();
         Input.GitHubOrganisation = Input.GitHubOrganisation.Trim();
-        Input.AppName = SlugGenerator.NormaliseAppName(Input.AppName);
+        Input.ProductName = Input.ProductName.Trim();
+        ModelState.Remove("Input.ProductName");
+        if (string.IsNullOrWhiteSpace(Input.ProductName))
+        {
+            ModelState.AddModelError("Input.ProductName", "Enter a product name.");
+        }
+        else if (Input.ProductName.Length > 120)
+        {
+            ModelState.AddModelError("Input.ProductName", "Product name must be 120 characters or fewer.");
+        }
+
+        Input.AppName = string.IsNullOrWhiteSpace(Input.AppName)
+            ? SlugGenerator.NormaliseAppName(Input.ProductName)
+            : SlugGenerator.NormaliseAppName(Input.AppName);
         ModelState.Remove("Input.AppName");
         if (string.IsNullOrWhiteSpace(Input.AppName))
         {
-            ModelState.AddModelError("Input.AppName", "Enter a prototype app name.");
+            ModelState.AddModelError("Input.AppName", "Enter a repository name.");
         }
         else
         {
@@ -157,6 +170,7 @@ public sealed class CreateFormModel(
         {
             var prototype = await prototypeService.CreateScaffoldedAsync(new CreateScaffoldedPrototypeRequest
             {
+                ProductName = Input.ProductName,
                 AppName = Input.AppName,
                 BusinessAreaId = Input.BusinessAreaId!.Value,
                 GitHubOrganisation = Input.GitHubOrganisation,
@@ -190,9 +204,7 @@ public sealed class CreateFormModel(
 
     private void UpdateRepositoryPreview()
     {
-        RepositoryNamePreview = string.IsNullOrWhiteSpace(Input.AppName)
-            ? $"{PrototypeRepositoryNaming.Prefix}xxxx-"
-            : $"{PrototypeRepositoryNaming.Prefix}xxxx-{Input.AppName}";
+        RepositoryNamePreview = PrototypeRepositoryNaming.CreatePreviewRepositoryName(Input.AppName);
     }
 
     private void ReplaceInvalidValueError(string key, string message)
@@ -221,10 +233,15 @@ public sealed class CreateFormModel(
         [Display(Name = "GitHub organisation or account")]
         public string GitHubOrganisation { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Enter a prototype app name.")]
+        [Required(ErrorMessage = "Enter a product name.")]
+        [MaxLength(120)]
+        [Display(Name = "Product name")]
+        public string ProductName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Enter a repository name.")]
         [MaxLength(SlugGenerator.AppNameMaxLength)]
         [RegularExpression("^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", ErrorMessage = "Start with a letter. Use lowercase letters, numbers and hyphens only.")]
-        [Display(Name = "Prototype app name")]
+        [Display(Name = "Repository name")]
         public string AppName { get; set; } = string.Empty;
 
         [Display(Name = "GitHub repository name")]
